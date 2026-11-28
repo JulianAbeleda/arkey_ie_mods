@@ -1,4 +1,4 @@
-# match_gate (b12681)
+# match_gate (8e23278c7)
 
 The MATCH step of a region kernel's life (propose -> check -> MATCH -> time -> decide), on the CPU: `match_gate.sh` runs a
 tree's unmodified engine build on a do-nothing CUDA runtime (`cudastub.cpp`) with the hook recorder (`hookspy.cpp`) in
@@ -7,7 +7,12 @@ recorded graphs (`hook_gate.cpp`) and writes `gate.json` (arkey.match_gate.v1, s
 exit codes: the header of `match_gate.sh`. BoltBeam calls it through its llama.cpp match adapter
 (`boltbeam/adapters/region_match_llama_cpp.py`), which finds this folder by the build's base commit in index.json.
 
-The b12521 tool, carried to this version's base (d141011c2). It builds at run time from the given tree's own sources, so
+On 8e23278c7 (upstream master, build 12826): the b12681 tool below, with one change: upstream's libraries are versioned
+1.1.x (libggml-cuda.so.1.1.1, libllama.so.1.1.0), so `match_gate.sh` and `dryrun.sh` read them by their soname links
+(libggml-cuda.so.1, libllama.so.1) instead of the b12681 file names (.so.1.0.0). Nothing else differs; no dry run of this
+base has been compared with a device recording.
+
+The b12521 tool, carried to b12681's base (d141011c2). It builds at run time from the given tree's own sources, so
 what changed is only where that tree differs:
 
 - `gate_build.sh`: the matcher's own folder is on the include path (this base's ext-kernels.cpp includes `ext-src1q.cuh`

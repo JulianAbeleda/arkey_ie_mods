@@ -23,7 +23,7 @@ BUILT=$TREE/build; [ -d $TREE/ggml ] || { [ -d $TREE/src/ggml ] && TREE=$TREE/sr
 ENVS=(); while [ $# -gt 0 ] && [ "$1" != -- ]; do ENVS+=("$1"); shift; done; [ "$1" = -- ] && shift
 : "${MATCH_GATE_SESSION:?set MATCH_GATE_SESSION}" "${MATCH_GATE_SERVER:?set MATCH_GATE_SERVER}"
 B=${MATCH_GATE_BUILD:-${XDG_CACHE_HOME:-$HOME/.cache}/arkey_ie_mods/match_gate}; SRC=$TREE/ggml/src/ggml-cuda/ext-kernels.cpp
-mkdir -p $B; SY=$(mktemp -p $B); { cat $D/syms.txt; nm -D --undefined-only $BUILT/bin/libggml-cuda.so.1.0.0 | awk '{print $2}' | grep -E '^cu'; } | sed 's/@.*//' | sort -u > $SY
+mkdir -p $B; SY=$(mktemp -p $B); { cat $D/syms.txt; nm -D --undefined-only $BUILT/bin/libggml-cuda.so.1 | awk '{print $2}' | grep -E '^cu'; } | sed 's/@.*//' | sort -u > $SY
 ST=$B/stubs-$(cat $SY $D/cudastub.cpp $D/build_stubs.sh | sha256sum | cut -c1-16)   # the symbols the tree's build imports: a newer tree may import more
 [ -f $ST/stublib/libcuda.so.1 ] || "$D/build_stubs.sh" $ST $SY > /dev/null || exit 9; rm -f $SY
 G=$B/gates/$(cat $SRC $D/hook_gate.cpp $D/hookspy.cpp $D/gate_build.sh $TREE/ggml/include/ggml.h $(dirname $SRC)/*.cuh | sha256sum | cut -c1-16)-${ST##*-}

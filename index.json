@@ -5741,7 +5741,7 @@
    "engine": "llama.cpp",
    "version": "8e23278c7",
    "path": "engines/llama.cpp/8e23278c7/tools/match_gate/README.md",
-   "sha256": "6ba6199fc82fe4748fc2e1027ac0aeccc02a794ced2cf45b4cbb27a4cbcbe232",
+   "sha256": "787bcb97b0748c449a2853935e772f0e55680713e9999c11f557ca0e6c878ff0",
    "needs": [
     "ext-kernels",
     "ext-kernels-window"
@@ -5801,7 +5801,7 @@
    "engine": "llama.cpp",
    "version": "8e23278c7",
    "path": "engines/llama.cpp/8e23278c7/tools/match_gate/dryrun.sh",
-   "sha256": "f0d60a451d6e50894d6b86948311552d2054181c7af1f0663f07e90f3762d45f",
+   "sha256": "43658536b99ee9175d17a499be22e178fe47ef60f39e672a982eaeee5c9173e7",
    "needs": [
     "ext-kernels",
     "ext-kernels-window"
@@ -5849,7 +5849,7 @@
    "engine": "llama.cpp",
    "version": "8e23278c7",
    "path": "engines/llama.cpp/8e23278c7/tools/match_gate/match_gate.sh",
-   "sha256": "49e994b391df29da0b8e0f8bc2db379d90c02867e6fb373b6656dde3e164d78e",
+   "sha256": "33acb33de060ccf8e31277da99522c3de7f1f5b559f2deb822f02f66443eb3a9",
    "needs": [
     "ext-kernels",
     "ext-kernels-window"
