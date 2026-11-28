@@ -1,0 +1,262 @@
+{
+ "schema": "arkey_ie_mods.mods.v1",
+ "engine": "llama.cpp",
+ "version": "8e23278c7",
+ "base": {
+  "kind": "git_commit",
+  "tag": null,
+  "release": null,
+  "commit": "8e23278c7c36f4429fb237467d50e2935a91e655"
+ },
+ "about": "Port of the b12681 modules to upstream master 8e23278c7 (build 12826, 2026-11-28), milestone 1: the kernels module's extension point only (ext-kernels, ext-kernels-window: the hook, its window and launch-sequence rules, its kernel-list dump and the src1_q8_1 hand-off), which the graph recorder (tools/match_gate) and every kernel list need. Not yet ported: the kv, indexer, experts, state and host modules, the kernels module's launch-shape rows (concat-rows, graph-cpy-kernel, mmq-few-ring2, mmvq-active-warps, mmvq-moe-row1), graph-cap, pack-scatter and every kernel list (inventory: boltbeam-runs/port-master-20261128). On this base git apply of the b12681 kernels.patch rejects 7 hunks (CMakeLists, concat, ggml-cuda.cu x2, mmq-few, mmvq) on upstream's moved fusion code (#33087 fusion.cu), the BF16 src1 quantize signature (#32533) and the concat kernel rewrite; the hook hunks were re-placed by hand.",
+ "budget_rule": "ceil_105_10",
+ "modules": [
+  {
+   "name": "kernels",
+   "title": "kernel hook: a node or a window of nodes swapped for a kernel a manifest names",
+   "point": "the CUDA backend's graph execution: one hook that swaps a node or a window of nodes for a kernel a manifest names (ext-kernels), ahead of the engine's own fusion",
+   "patch": "patches/kernels.patch",
+   "files": [
+    "ggml/src/ggml-cuda/CMakeLists.txt",
+    "ggml/src/ggml-cuda/ext-kernels.cpp",
+    "ggml/src/ggml-cuda/ext-src1q.cuh",
+    "ggml/src/ggml-cuda/ggml-cuda.cu",
+    "ggml/src/ggml-cuda/mmq-few.cu",
+    "ggml/src/ggml-cuda/mmvq.cu"
+   ],
+   "lines": {
+    "added": 1032,
+    "removed": 14
+   },
+   "budget": {
+    "added": 1090,
+    "removed": 14
+   },
+   "static": {
+    "hunks_removing_stock_lines": 3
+   }
+  }
+ ],
+ "mods": [
+  {
+   "name": "ext-kernels",
+   "title": "external kernel hook",
+   "module": "kernels",
+   "engine": "llama.cpp",
+   "base": "8e23278c7",
+   "switch": {
+    "kind": "env",
+    "name": "GGML_CUDA_EXT_KERNELS",
+    "on": "/path/manifest.json"
+   },
+   "check": {
+    "kind": "env",
+    "name": "GGML_CUDA_EXT_KERNELS_CHECK",
+    "needs": [
+     "GGML_CUDA_DISABLE_GRAPHS"
+    ]
+   },
+   "reads": [
+    "GGML_CUDA_PDL"
+   ],
+   "marker": "GGML_CUDA_EXT_KERNELS",
+   "depends_on": {
+    "apply": [],
+    "run": []
+   },
+   "output": {
+    "label": "untested",
+    "evidence": {
+     "run": "boltbeam-runs/port-master-20261128",
+     "numbers": "On 8e23278c7 (upstream master, build 12826): the kernels module's hook alone (ext-kernels + ext-kernels-window + the src1_q8_1 hand-off in mmvq.cu / mmq-few.cu), ported from b12681. Hook ON is not run on this base yet: no kernel list for this base exists. Hooks-off identity against the unmodified stock build: run folder README (load-probe, session-ab --save-replies sha256)"
+    }
+   },
+   "exercised_by": "any graph node the manifest matches by op, types and shape; measured with a BF16 mul_mat_vec instance",
+   "limits": [
+    "a window of one op; one device",
+    "\"identical\" holds for an identity kernel only: each installed kernel carries its own tolerance and evidence",
+    "check mode saves the state an in-place entry writes and restores it before the stock replay, on the engine's stream (cuMemcpyHtoDAsync / cuMemcpyDtoHAsync + stream sync): copies on the legacy stream raced the replay (7.9-12.5% false differences, boltbeam-runs/decode-shape-regions-20261120)",
+    "ported to 8e23278c7: the hook sits before upstream's own fusion (fusion.cu, ggml_cuda_try_fuse) in the evaluate loop, as on b12681 before the stock fusion; a matched node or window is never offered to the upstream fusion",
+    "src1_q8_1 hand-off on F32 src1 only: upstream #32533 lets MUL_MAT take a BF16 src1, which stock quantizes itself"
+   ],
+   "rule_exceptions": []
+  },
+  {
+   "name": "ext-kernels-window",
+   "title": "kernel hook takes a window of nodes: one generated kernel for a region",
+   "module": "kernels",
+   "engine": "llama.cpp",
+   "base": "8e23278c7",
+   "switch": null,
+   "switch_null_why": "extends ext-kernels (09): engaged by the same GGML_CUDA_EXT_KERNELS when its manifest is a boltbeam.kernel_manifest.v2 with multi-node entries; unset = stock, a v1 manifest = 09's behaviour",
+   "check": null,
+   "reads": [
+    "GGML_CUDA_EXT_KERNELS_DUMP",
+    "GGML_CUDA_PDL"
+   ],
+   "marker": "GGML_CUDA_EXT_KERNELS_DUMP",
+   "depends_on": {
+    "apply": [],
+    "run": [
+     "ext-kernels"
+    ]
+   },
+   "output": {
+    "label": "untested",
+    "evidence": {
+     "run": "boltbeam-runs/port-master-20261128",
+     "numbers": "On 8e23278c7 (upstream master, build 12826): the kernels module's hook alone (ext-kernels + ext-kernels-window + the src1_q8_1 hand-off in mmvq.cu / mmq-few.cu), ported from b12681. Hook ON is not run on this base yet: no kernel list for this base exists. Hooks-off identity against the unmodified stock build: run folder README (load-probe, session-ab --save-replies sha256)"
+    }
+   },
+   "exercised_by": "a kernel_manifest.v2 entry whose match.ops lists N consecutive graph nodes with their wiring; measured with three windows (gemv + sigmoid + mul + add; gemv + scale + sigmoid + scale; scale + silu) and one nine-node window with three reshapes and one activation read by two gemvs (region_gdn_gate); one eight-node state window with a strided concat source, an i32 index chain and an in-place SET_ROWS into the recurrent state cache (region_state_copy_front, opt-in dir); a launches entry: 3 launches (a copy fixture, two generated region_chain kernels of a 10-node window) with one scratch slot and an alias_ok output; the generated sparse attention (4 launches + a kv-stream step, rel_max 1e-3) at 256k with K/V streamed",
+   "limits": [
+    "a window is N consecutive compute nodes; a node that is not contiguous matches only on its exact strides (nb / src_nb in the entry); an interior node may be a view (RESHAPE / VIEW / TRANSPOSE / PERMUTE) of an earlier window node at the entry's view_offs, or of the outside tensor that is its src 0, and its bytes must lie inside the tensor it views; interior nodes must be read only inside the window; outside inputs the entry gives one ext name must be one tensor; a live output may share memory with an input only exactly and only where the entry allows it (alias_ok, never a view's src), else the engine's own nodes run",
+    "a GGML_OP_SCALE op matches only on its op_params (factor, bias); a SCALE entry without them is refused at load",
+    "a GGML_OP_SET_ROWS writes in place: it must be a listed output, its row indices fixed by the window (ARANGE, SCALE, CPY, VIEW chains) and its destination a one-use window view of an outside tensor; such an entry never starts early (no PDL); ARANGE and CONCAT, like SCALE, match only on their op_params",
+    "one launch per entry; region entries must come before one-op entries in the manifest (first match wins)",
+    "GGML_CUDA_EXT_KERNELS_DUMP=<file> appends each graph shape the hook sees (JSON lines) for the region finder; off when unset",
+    "launches entries (boltbeam-runs/hook-r5-20261121/FORMAT.md): every launch loads before any runs; a cut value is a live output's tensor or a scratch slot; a launch reads only what an earlier one wrote; PDL off after an outside-state write; a failure after an outside-state write aborts (no stock fallback on damaged inputs)",
+    "scratch: cuMemAlloc once per (entry, engine stream), never freed, outside the engine's VRAM plan",
+    "-1 wildcards only in launches entries, ne bounded by ne_max / src_ne_max and from below by src_ne_min (per src, absent = none), nb -1 = dense; block-quantized strided views need 16-byte alignment",
+    "kv-stream step: calls the kv module's ggml_cuda_kvs_attn through weak references with a redeclared ggml_cuda_kvs_mask (same layout, static_assert); a no-op without the kv module or with LLAMA_KV_STREAM unset",
+    "generated attention entries are not bit-equal (their own rel_max tolerance): at 256k, K/V streamed, check mode: attention v3 (v10ls21) 1 of 3,841 windows over rel 1e-3 (worst 1.09e-3; K/V in VRAM 2, 1.08e-3), v5 287 (worst 4.9e-3; the same with K/V in VRAM: the tile's own envelope, not the kv step); the exact entries in the shipped dir (gen_attn_sparse_q8_exact2_t4 / _t3) are bit-equal (tolerance 0, abs): see kernels region-chain-k2560-k10240",
+    "sm_count (an entry's optional key beside target): the entry loads only on a device with exactly that many SMs, else it is dropped with its reason (made for N SMs, this device has M); absent = any device of the target"
+   ],
+   "rule_exceptions": [
+    {
+     "rule": "switch",
+     "why": "no switch of its own: it widens 09's hook, which GGML_CUDA_EXT_KERNELS turns on; a v1 manifest keeps 09's one-node behaviour (its entries checked 0 differ through this code)"
+    },
+    {
+     "rule": "check",
+     "why": "no check switch of its own: 09's GGML_CUDA_EXT_KERNELS_CHECK now compares every live output of a window"
+    }
+   ]
+  }
+ ],
+ "parked": [],
+ "retired": [],
+ "archived": [],
+ "kernels": [],
+ "tools": [
+  {
+   "path": "tools/match_gate/README.md",
+   "sha256": "6ba6199fc82fe4748fc2e1027ac0aeccc02a794ced2cf45b4cbb27a4cbcbe232",
+   "needs": [
+    "ext-kernels",
+    "ext-kernels-window"
+   ],
+   "what": "what the match gate is on this base (the b12521 tool carried over: one include path, memcap --wait, the dry run's own process group, a stub that answers launch limits), and what its dry run proves and does not: the 72,680-offset comparison is b12521's; no b12681 GPU recording compared yet; a src1_q8_1 hand-off to a later stock matmul is outside the matcher."
+  },
+  {
+   "path": "tools/match_gate/build_stubs.sh",
+   "sha256": "7cd48d9148171ba799439f412f73dfb45fb9c480bf4f0b352da6f1fade484fa9",
+   "needs": [
+    "ext-kernels",
+    "ext-kernels-window"
+   ],
+   "what": "STUBS SYMBOLS: the do-nothing CUDA runtime (cudastub.cpp) as the four libraries the engine build loads, into STUBS/stublib; a do-nothing default for every symbol of SYMBOLS (syms.txt and what the tree's libggml-cuda imports) it does not define (match_gate.sh runs it)."
+  },
+  {
+   "path": "tools/match_gate/compare_spy.py",
+   "sha256": "b0f114ccde35e83f4ae99c52ba8b48cb067ca88d378913f3dfed0b5b42b9ced5",
+   "needs": [
+    "ext-kernels",
+    "ext-kernels-window"
+   ],
+   "what": "A.jsonl B.jsonl: two recordings (a dry run and a GPU run of the same build and turns): per common graph, how many tensors sit at the same offset and whether the matcher took the same windows."
+  },
+  {
+   "path": "tools/match_gate/cudastub.cpp",
+   "sha256": "8a4c8a9b7099e359fe56c45d1da31b6dc8f8326417633b2b6846a3b40c4267b5",
+   "needs": [
+    "ext-kernels",
+    "ext-kernels-window"
+   ],
+   "what": "the do-nothing CUDA runtime, driver and cuBLAS for the dry run (built by build_stubs.sh); it answers the RTX 5090's launch limits and each kernel's static shared, registers and launch bound from its cubin, so the hook's loader keeps the launches entries the device keeps (equal to the driver's on 16 of 16 kernels). It allocates a list entry's scratch, so the engine takes entries with scratch as the replay does."
+  },
+  {
+   "path": "tools/match_gate/drive_session.py",
+   "sha256": "974474a7ee57d03e2caedf5911a8d844ba22ab04fbf1b6dc5948bbdccc0fea46",
+   "needs": [
+    "ext-kernels",
+    "ext-kernels-window"
+   ],
+   "what": "OUT SESSION FIRST-LAST [REQUEST.json]: the session's turns through the chat endpoint with the served request's fields, each turn's decode passes marked in turns.json (match_gate.sh runs it). Its 300 s health wait starts once the queued server has started; a memcap refusal ends it at once."
+  },
+  {
+   "path": "tools/match_gate/dryrun.sh",
+   "sha256": "f0d60a451d6e50894d6b86948311552d2054181c7af1f0663f07e90f3762d45f",
+   "needs": [
+    "ext-kernels",
+    "ext-kernels-window"
+   ],
+   "what": "OUT BIN GATE_DIR STUBS SWITCHES FLAGS: the engine server on the stub runtime with the recorder preloaded; refuses to start when ldd shows a real CUDA library (match_gate.sh runs it). memcap --wait: queues behind other jobs' reservations."
+  },
+  {
+   "path": "tools/match_gate/gate_build.sh",
+   "sha256": "23dd74d39979f3c525f135efb6af47d3550ccec4550a0b7604d9fc66edda297d",
+   "needs": [
+    "ext-kernels",
+    "ext-kernels-window"
+   ],
+   "what": "TREE OUT BUILD: hook_gate built from TREE's own ext_match (a mechanical copy that records each refusal's line and byte ranges) and the recorder hookspy.cpp against TREE's headers (match_gate.sh runs it). The matcher's own folder is on the include path (ext-src1q.cuh)."
+  },
+  {
+   "path": "tools/match_gate/hook_gate.cpp",
+   "sha256": "6d75dae5dd816a132df5b8474f6fef5de317834d8e176f76a6254e86c746d966",
+   "needs": [
+    "ext-kernels",
+    "ext-kernels-window"
+   ],
+   "what": "the matcher replay: per entry the windows taken a decode step, shape spots, address refusals, the rejecting rule, checked against the engine's own result (built by gate_build.sh); it loads the list through the stub runtime, so it keeps the entries the dry run's engine keeps. It names a launches entry by the sha256 of its kernels' sha256s (BoltBeam's identity.sequence)."
+  },
+  {
+   "path": "tools/match_gate/hookspy.cpp",
+   "sha256": "b9d74ed525319d9dbd01001423a2db00133d6c8fea149602e9f741cae6ee5f91",
+   "needs": [
+    "ext-kernels",
+    "ext-kernels-window"
+   ],
+   "what": "the hook recorder (LD_PRELOAD): every graph with its allocator addresses and what the hook's matcher took, as boltbeam.engine_graph_dump.v2 lines (built by gate_build.sh). A pass record names the list entry id a launch belongs to (a launches entry by its last kernel), not the kernel symbol."
+  },
+  {
+   "path": "tools/match_gate/match_gate.sh",
+   "sha256": "49e994b391df29da0b8e0f8bc2db379d90c02867e6fb373b6656dde3e164d78e",
+   "needs": [
+    "ext-kernels",
+    "ext-kernels-window"
+   ],
+   "what": "OUT TREE MANIFEST CTX TURNS [ENV...] -- [--expect ID=N]: the kernel hook's MATCH gate, CPU only: a dry run of TREE's unmodified build on a do-nothing CUDA runtime with the hook recorder in front, driven through the session's turns with the served requests' fields, then a replay of the hook's own matcher over the recorded graphs. Writes OUT/gate.json (arkey.match_gate.v1, stamped with the sha256 of its recording), spy.jsonl, turns.json, ldd.txt. The dry run is its own process group: a failed drive stops it. Reads MATCH_GATE_SESSION, MATCH_GATE_SERVER, MATCH_GATE_REQUEST from the environment. Read by BoltBeam's region search (its llama.cpp match adapter). Not a patch. TREE may hold the source and its build as src/ and build/ (a BoltBeam `mods apply` build)."
+  },
+  {
+   "path": "tools/match_gate/stamp.py",
+   "sha256": "64c93639cb66d053191c9bdbe6250e94b74aaa66d2845f31e5c9cbd7c7b9b5ae",
+   "needs": [
+    "ext-kernels",
+    "ext-kernels-window"
+   ],
+   "what": "OUT SOURCE: adds recording_sha256 (spy.jsonl, turns.json), matcher_source_sha256, produced_by dry run and device null to OUT/gate.json (match_gate.sh runs it)."
+  },
+  {
+   "path": "tools/match_gate/syms.txt",
+   "sha256": "ff4c3b696a5b349bf698b148a291541b826fe666b7a7814760f73c7edd5bd471",
+   "needs": [
+    "ext-kernels",
+    "ext-kernels-window"
+   ],
+   "what": "the CUDA symbols the engine build imports, for build_stubs.sh's do-nothing defaults."
+  }
+ ],
+ "tested_trees": [
+  {
+   "id": "port-master-kernels-hook",
+   "path": "storage-tmp/port-master-20261128/tree",
+   "what": "a byte copy (.git left out) of the worktree the port was resolved in (storage-tmp/port-master-20261128/src, 8e23278c7 with the kernels module staged); boltbeam mods apply builds a clone of the base with this patch into boltbeam-engines/llama.cpp/port-master-20261128",
+   "contains": "the kernels module (ext-kernels, ext-kernels-window) on 8e23278c7",
+   "apply": [
+    "patches/kernels.patch"
+   ]
+  }
+ ]
+}

@@ -628,3 +628,23 @@ int main(int argc, char ** argv) {
             seen = {w[0]: tuple(map(int, w[1:])) for w in (x.split() for x in out) if w}
         self.assertGreaterEqual(len(seen), 12)
         self.assertEqual(seen, {k: v for k, v in self.DRIVER.items() if k in seen})
+
+
+class HookEnvTest(unittest.TestCase):
+    """A git hook runs with this repo's GIT_DIR / GIT_INDEX_FILE set; run() in another checkout must not read them."""
+
+    def test_git_in_another_checkout_ignores_the_hooks_index(self):
+        import subprocess
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as d:
+            other, mine = os.path.join(d, "other"), os.path.join(d, "mine")
+            clean = {k: v for k, v in os.environ.items() if k not in c.GIT_LOCAL_ENV}   # this test may itself run in the hook
+            for w, f in ((other, "base.c"), (mine, "hook.c")):
+                os.makedirs(w)
+                subprocess.run(["git", "init", "-q", w], check=True, env=clean)
+                with open(os.path.join(w, f), "w") as fh:
+                    fh.write("x\n")
+                subprocess.run(["git", "-C", w, "add", f], check=True, env=clean)
+            env = {"GIT_DIR": os.path.join(mine, ".git"), "GIT_INDEX_FILE": os.path.join(mine, ".git", "index")}
+            with mock.patch.dict(os.environ, env):
+                self.assertEqual(c.run(["git", "ls-files"], other).stdout.split(), ["base.c"])

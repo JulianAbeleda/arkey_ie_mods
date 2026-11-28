@@ -86,8 +86,15 @@ def say(tag, msg):
         skips.append(msg)
 
 
+GIT_LOCAL_ENV = {"GIT_DIR", "GIT_INDEX_FILE", "GIT_WORK_TREE", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+                 "GIT_COMMON_DIR", "GIT_PREFIX"}
+
+
 def run(cmd, cwd, stdin=None):
-    env = dict(os.environ, GIT_CEILING_DIRECTORIES=os.path.dirname(cwd), LC_ALL="C")
+    # a git hook runs with this repo's GIT_DIR / GIT_INDEX_FILE set: a git call in another checkout (a base, a tree)
+    # must not read this repo's index (ls-files then lists every file of the base as extra)
+    env = {k: v for k, v in os.environ.items() if k not in GIT_LOCAL_ENV}
+    env.update(GIT_CEILING_DIRECTORIES=os.path.dirname(cwd), LC_ALL="C")
     return subprocess.run(cmd, cwd=cwd, env=env, capture_output=True, text=True, input=stdin)
 
 
