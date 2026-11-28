@@ -35,6 +35,30 @@
    "static": {
     "hunks_removing_stock_lines": 3
    }
+  },
+  {
+   "name": "host",
+   "title": "host work around a step: draft order, cross-context waits, syncs",
+   "point": "host-side work around a decode step with a draft: the server's order of draft launch and per-token output (tools/server, common/speculative), the draft context's wait on the target's layer-input event (llama-context) and the CUDA device's sync scheduling (ggml-cuda init)",
+   "patch": "patches/host.patch",
+   "files": [
+    "common/speculative.cpp",
+    "common/speculative.h",
+    "ggml/src/ggml-cuda/ggml-cuda.cu",
+    "src/llama-context.cpp",
+    "tools/server/server-context.cpp"
+   ],
+   "lines": {
+    "added": 142,
+    "removed": 6
+   },
+   "budget": {
+    "added": 150,
+    "removed": 6
+   },
+   "static": {
+    "hunks_removing_stock_lines": 4
+   }
   }
  ],
  "mods": [
@@ -130,6 +154,121 @@
     {
      "rule": "check",
      "why": "no check switch of its own: 09's GGML_CUDA_EXT_KERNELS_CHECK now compares every live output of a window"
+    }
+   ]
+  },
+  {
+   "name": "spec-draft-early",
+   "title": "the server launches the next draft pass before it sends the accepted tokens",
+   "module": "host",
+   "engine": "llama.cpp",
+   "base": "8e23278c7",
+   "switch": {
+    "kind": "env",
+    "name": "LLAMA_SPEC_DRAFT_EARLY",
+    "on": "1"
+   },
+   "check": null,
+   "reads": [],
+   "marker": "LLAMA_SPEC_DRAFT_EARLY",
+   "depends_on": {
+    "apply": [],
+    "run": []
+   },
+   "output": {
+    "label": "untested",
+    "evidence": {
+     "run": "boltbeam-runs/inkling-host-patches-20261128",
+     "numbers": "Not run yet on this base: count-only identity and load checks in the run folder README; no timing"
+    }
+   },
+   "exercised_by": "every speculative verify step of llama-server with a DFlash2 draft head, alone or behind ngram-mod",
+   "limits": [
+    "one slot (-np 1) only; not for audio, TTS or realtime slots, a draft context that needs a full checkpoint (seq_rm type FULL), or a slot within one token of its context end (context shift)",
+    "only a drafter with a launch() submits early (DFlash2's noise-block pass); drafters ahead of it in priority order (n-gram types) run at the launch, on the host, as they would in the draft call",
+    "the draft params are those update_slots() sets (n_draft_max counted with the accepted tokens), so the draft is the same; a reply that ends while its tokens are sent (EOS, stop string, n_predict, out of context) or a cancelled request drops the launched pass at the slot reset and removes its draft-cache cells from pos0: one wasted draft pass, output unchanged",
+    "untested: no reply identity measured yet"
+   ],
+   "rule_exceptions": [
+    {
+     "rule": "check",
+     "why": "no check mode: the draft params are set by the same code path; reply identity against the switch-off build is the evidence (run folder)"
+    }
+   ]
+  },
+  {
+   "name": "inject-dev-wait",
+   "title": "the draft waits on the device, not the host, for the target's layer inputs",
+   "module": "host",
+   "engine": "llama.cpp",
+   "base": "8e23278c7",
+   "switch": {
+    "kind": "env",
+    "name": "LLAMA_INJECT_DEV_WAIT",
+    "on": "1"
+   },
+   "check": null,
+   "reads": [],
+   "marker": "LLAMA_INJECT_DEV_WAIT",
+   "depends_on": {
+    "apply": [],
+    "run": []
+   },
+   "output": {
+    "label": "untested",
+    "evidence": {
+     "run": "boltbeam-runs/inkling-host-patches-20261128",
+     "numbers": "Not run yet on this base: count-only identity and load checks in the run folder README; no timing"
+    }
+   },
+   "exercised_by": "every draft-context decode that reads the target's layer-input device buffer (DFlash catch-up)",
+   "limits": [
+    "CUDA backend only (backend registry name CUDA); every other backend keeps the stock host wait (the stock comment: Metal command-buffer timeout)",
+    "on this base the scheduler still synchronizes the draft's stream when it copies host inputs to the first split (ggml-backend.cpp ggml_backend_sched_compute_splits, host_read_pending / ggml_backend_synchronize), so the host still blocks until the target batch ends: the overlap is the graph build and input setting only, not the launch",
+    "untested: no reply identity measured yet"
+   ],
+   "rule_exceptions": [
+    {
+     "rule": "check",
+     "why": "no check mode: the ordering is the same event on the device; reply identity is the evidence (run folder)"
+    }
+   ]
+  },
+  {
+   "name": "sched-spin",
+   "title": "CUDA devices spin on syncs (cudaDeviceScheduleSpin) on every compute capability",
+   "module": "host",
+   "engine": "llama.cpp",
+   "base": "8e23278c7",
+   "switch": {
+    "kind": "env",
+    "name": "GGML_CUDA_SCHED_SPIN",
+    "on": "1"
+   },
+   "check": null,
+   "reads": [],
+   "marker": "GGML_CUDA_SCHED_SPIN",
+   "depends_on": {
+    "apply": [],
+    "run": []
+   },
+   "output": {
+    "label": "untested",
+    "evidence": {
+     "run": "boltbeam-runs/inkling-host-patches-20261128",
+     "numbers": "Not run yet on this base: count-only identity and load checks in the run folder README; no timing"
+    }
+   },
+   "exercised_by": "every CUDA synchronize",
+   "limits": [
+    "sets cudaDeviceScheduleSpin at device init on every device; stock sets it for compute capability 12.1 only",
+    "CUDA's default (cudaDeviceScheduleAuto) already spins when the process has fewer active contexts than logical CPUs, so on one GPU it may change nothing",
+    "untested: no reply identity measured yet"
+   ],
+   "rule_exceptions": [
+    {
+     "rule": "check",
+     "why": "no check mode: a scheduling flag, no computation changes"
     }
    ]
   }
@@ -256,6 +395,16 @@
    "contains": "the kernels module (ext-kernels, ext-kernels-window) on 8e23278c7",
    "apply": [
     "patches/kernels.patch"
+   ]
+  },
+  {
+   "id": "port-master-host",
+   "path": "storage-tmp/port-master-host-20261128/tree",
+   "what": "a byte copy (.git left out) of the worktree the host module was written in (storage-tmp/port-master-host-20261128/src, 8e23278c7 with the kernels and host modules); boltbeam mods apply builds a clone of the base with these patches into boltbeam-engines/llama.cpp/port-master-host-20261128",
+   "contains": "the kernels module (ext-kernels, ext-kernels-window) and the host module (spec-draft-early, inject-dev-wait, sched-spin) on 8e23278c7",
+   "apply": [
+    "patches/kernels.patch",
+    "patches/host.patch"
    ]
   }
  ]

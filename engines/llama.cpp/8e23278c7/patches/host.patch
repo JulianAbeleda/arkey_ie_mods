@@ -1,0 +1,287 @@
+diff --git a/common/speculative.cpp b/common/speculative.cpp
+index db54aef53..145eb610f 100644
+--- a/common/speculative.cpp
++++ b/common/speculative.cpp
+@@ -212,6 +212,11 @@ struct common_speculative_impl {
+ 
+     virtual void accept(llama_seq_id seq_id, uint16_t n_accepted, bool is_other) = 0;
+ 
++    // host mod spec-draft-early: submit the draft pass without reading it back (true: draft() reads it later),
++    // and drop a submitted pass that no draft() will read
++    virtual bool launch(common_speculative_draft_params_vec & /*dparams*/) { return false; }
++    virtual void cancel(llama_seq_id /*seq_id*/, llama_pos /*pos0*/) {}
++
+     // (optional) serialize/restore per-seq internal state (e.g. eagle3's deferred boundary).
+     virtual bool get_state(llama_seq_id /*seq_id*/, std::vector<uint8_t> & /*data*/) const { return false; }
+     virtual void set_state(llama_seq_id /*seq_id*/, const std::vector<uint8_t> & /*data*/) {}
+@@ -1660,15 +1665,29 @@ struct common_speculative_impl_draft_dflash2 final : public common_speculative_i
+         common_speculative_impl_draft_dflash::begin(seq_id, prompt);
+     }
+ 
+-    void draft(common_speculative_draft_params_vec & dparams) override {
++    // host mod spec-draft-early: launch() submits the noise-block pass, draft() reads it (and submits it first if
++    // no launch() did); launched_rc is the pass's llama_process result
++    std::vector<int32_t> i_block_beg;
++    std::vector<int32_t> n_block;
++    bool    launched    = false;
++    int32_t launched_rc = 0;
++
++    void cancel(llama_seq_id seq_id, llama_pos pos0) override {
++        if (launched) {
++            launched = false;
++            llama_memory_seq_rm(llama_get_memory(params.ctx_dft), seq_id, pos0, -1);
++        }
++    }
++
++    bool launch(common_speculative_draft_params_vec & dparams) override {
+         auto & ctx_dft = params.ctx_dft;
+ 
+         batch.clear();
+ 
+         // build one batch holding every drafting sequence's noise block into a single decode
+         // record where each block starts and its size
+-        std::vector<int32_t> i_block_beg(n_seq, -1);
+-        std::vector<int32_t> n_block    (n_seq,  0);
++        i_block_beg.assign(n_seq, -1);
++        n_block    .assign(n_seq,  0);
+ 
+         for (llama_seq_id seq_id = 0; seq_id < (llama_seq_id) n_seq; ++seq_id) {
+             auto & dp = dparams[seq_id];
+@@ -1690,15 +1709,29 @@ struct common_speculative_impl_draft_dflash2 final : public common_speculative_i
+         }
+ 
+         if (batch.size() == 0) {
+-            return;
++            return false;
+         }
+ 
+         // decode all sequence's noise block in a single batch
+         int ret = llama_process(ctx_dft, LLAMA_PROCESS_TYPE_DECODE, batch.get());
+         if (ret != 0) {
+             LOG_WRN("%s: llama_process returned %d\n", __func__, ret);
++        }
++        launched    = true;
++        launched_rc = ret;
++        return true;
++    }
++
++    void draft(common_speculative_draft_params_vec & dparams) override {
++        if (!launched && !launch(dparams)) {
+             return;
+         }
++        launched = false;
++        if (launched_rc != 0) {
++            return;
++        }
++
++        auto & ctx_dft = params.ctx_dft;
+ 
+         for (llama_seq_id seq_id = 0; seq_id < (llama_seq_id) n_seq; ++seq_id) {
+             if (i_block_beg[seq_id] < 0) {
+@@ -2887,6 +2920,10 @@ struct common_speculative {
+     std::vector<common_speculative_impl *> impl_last;
+ 
+     std::vector<double> synth_probs;
++
++    // host mod spec-draft-early: the drafter whose pass common_speculative_draft_launch submitted
++    common_speculative_impl * resume = nullptr;
++    bool launch = false;
+ };
+ 
+ static common_ngram_map get_common_ngram_map(
+@@ -3585,6 +3622,15 @@ void common_speculative_draft(common_speculative * spec) {
+     }
+ 
+     for (auto & impl : spec->impls) {
++        // host mod spec-draft-early: resume at the drafter whose pass is in flight, or stop at the first that submits one
++        if (spec->resume && spec->resume != impl.get()) {
++            continue;
++        }
++        spec->resume = nullptr;
++        if (spec->launch && impl->launch(dparams)) {
++            spec->resume = impl.get();
++            return;
++        }
+         {
+             common_time_meas tm(impl->t_draft_us, !impl->gen_perf);
+             impl->draft(dparams);
+@@ -3651,6 +3697,35 @@ void common_speculative_draft(common_speculative * spec) {
+     }
+ }
+ 
++// host mod spec-draft-early: common_speculative_draft up to the first drafter that submits its pass unread;
++// the next common_speculative_draft resumes there with the same draft params
++void common_speculative_draft_launch(common_speculative * spec) {
++    if (spec == nullptr) {
++        return;
++    }
++    spec->launch = true;
++    common_speculative_draft(spec);
++    spec->launch = false;
++}
++
++void common_speculative_draft_cancel(common_speculative * spec, llama_seq_id seq_id) {
++    if (spec == nullptr) {
++        return;
++    }
++    if (spec->resume) {
++        spec->resume->cancel(seq_id, spec->dparams[seq_id].pos0);
++        spec->resume = nullptr;
++    }
++    auto & dp = spec->dparams[seq_id];
++    dp.drafting = false;
++    if (dp.result) {
++        dp.result->clear();
++    }
++    if (dp.result_q) {
++        dp.result_q->clear();
++    }
++}
++
+ void common_speculative_accept(common_speculative * spec, llama_seq_id seq_id, uint16_t n_accepted) {
+     common_speculative_impl * impl = spec->impl_last[seq_id];
+ 
+diff --git a/common/speculative.h b/common/speculative.h
+index 949114f35..5d07266a5 100644
+--- a/common/speculative.h
++++ b/common/speculative.h
+@@ -92,6 +92,11 @@ bool common_speculative_process(common_speculative * spec, const common_batch &
+ // generate drafts for the sequences specified with `common_speculative_get_draft_params`
+ void common_speculative_draft(common_speculative * spec);
+ 
++// host mod spec-draft-early: submit the drafts' GPU pass now, read it in the next common_speculative_draft
++// (same draft params); cancel drops a submitted pass and the draft params of seq_id
++void common_speculative_draft_launch(common_speculative * spec);
++void common_speculative_draft_cancel(common_speculative * spec, llama_seq_id seq_id);
++
+ // informs the speculative context that n_accepted tokens were accepted by the target model
+ void common_speculative_accept(common_speculative * spec, llama_seq_id, uint16_t n_accepted);
+ 
+diff --git a/ggml/src/ggml-cuda/ggml-cuda.cu b/ggml/src/ggml-cuda/ggml-cuda.cu
+index b6803556d..5a3f9889f 100644
+--- a/ggml/src/ggml-cuda/ggml-cuda.cu
++++ b/ggml/src/ggml-cuda/ggml-cuda.cu
+@@ -462,7 +462,9 @@ static ggml_cuda_device_info ggml_cuda_init() {
+         // Setting device scheduling strategy for iGPUs with cc121 to "spinning" to avoid delays in cuda synchronize calls.
+         // TODO: Check for future drivers the default scheduling strategy and
+         // remove this call again when cudaDeviceScheduleSpin is default.
+-        if (prop.major == 12 && prop.minor == 1) {
++        // host mod sched-spin: GGML_CUDA_SCHED_SPIN=1 spins on every device (off: stock, cc 12.1 only)
++        static const bool sched_spin = getenv("GGML_CUDA_SCHED_SPIN") != nullptr && atoi(getenv("GGML_CUDA_SCHED_SPIN")) != 0;
++        if ((prop.major == 12 && prop.minor == 1) || sched_spin) {
+             CUDA_CHECK(cudaSetDevice(physical_id));
+             CUDA_CHECK(cudaSetDeviceFlags(cudaDeviceScheduleSpin));
+         }
+diff --git a/src/llama-context.cpp b/src/llama-context.cpp
+index 35308bf3e..809b41807 100644
+--- a/src/llama-context.cpp
++++ b/src/llama-context.cpp
+@@ -2321,7 +2321,13 @@ int llama_context::decode(const llama_batch_ext & batch_inp) {
+     ggml_backend_t  inject_backend = nullptr;
+     if (inject_src) {
+         inject_backend = inject_src->ev_layer_inp_written ? backend_from_dev(inject_src->layer_inp_dev_dev) : nullptr;
+-        if (inject_backend) {
++        // host mod inject-dev-wait: LLAMA_INJECT_DEV_WAIT=1 waits on the device on CUDA, so the reader's graph is built
++        // while the writer's batch runs (off: stock, a host wait on every backend)
++        static const bool dev_wait = getenv("LLAMA_INJECT_DEV_WAIT") != nullptr && atoi(getenv("LLAMA_INJECT_DEV_WAIT")) != 0;
++        if (inject_backend && dev_wait &&
++                strcmp(ggml_backend_reg_name(ggml_backend_dev_backend_reg(ggml_backend_get_device(inject_backend))), "CUDA") == 0) {
++            ggml_backend_event_wait(inject_backend, inject_src->ev_layer_inp_written.get());
++        } else if (inject_backend) {
+             // wait on the host: a device-side wait would stall our queue for the whole target batch,
+             // which trips the Metal command buffer timeout on long prompts
+             ggml_backend_event_synchronize(inject_src->ev_layer_inp_written.get());
+diff --git a/tools/server/server-context.cpp b/tools/server/server-context.cpp
+index a9040260c..67aa7ef9b 100644
+--- a/tools/server/server-context.cpp
++++ b/tools/server/server-context.cpp
+@@ -309,6 +309,7 @@ struct server_slot {
+     common_prompt_checkpoint spec_ckpt;
+     bool spec_is_replay = false;
+     std::mt19937 spec_synth_rng;
++    bool spec_early = false; // host mod spec-draft-early: draft params set and the draft launched by post_decode()
+ 
+     // TODO: move members that belong to the task (such as `generated`, `has_new_line`) to task_results_state
+     //       see https://github.com/ggml-org/llama.cpp/pull/18283#issuecomment-3710175837
+@@ -448,6 +449,11 @@ struct server_slot {
+         n_sent_text    = 0;
+ 
+         if (can_speculate()) {
++            if (spec_early) {
++                // host mod spec-draft-early: drop the draft launched for a reply that ended
++                common_speculative_draft_cancel(spec, id);
++                spec_early = false;
++            }
+             spec_draft.clear();
+             spec_i_batch.clear();
+             spec_ckpt.clear();
+@@ -1126,6 +1132,7 @@ private:
+     std::vector<server_slot> slots;
+ 
+     int trace = 0;        // env: LLAMA_TRACE
++    bool spec_draft_early = false; // env: LLAMA_SPEC_DRAFT_EARLY (host mod spec-draft-early)
+     int slots_debug = 0;  // env: LLAMA_SERVER_SLOTS_DEBUG
+     int slots_n_diff = 0; // env: LLAMA_SERVER_SLOTS_N_DIFF
+ 
+@@ -1580,6 +1587,9 @@ private:
+         }
+ 
+         {
++            const char * LLAMA_SPEC_DRAFT_EARLY = getenv("LLAMA_SPEC_DRAFT_EARLY");
++            spec_draft_early = LLAMA_SPEC_DRAFT_EARLY && atoi(LLAMA_SPEC_DRAFT_EARLY) != 0;
++
+             const char * LLAMA_TRACE = getenv("LLAMA_TRACE");
+             trace = LLAMA_TRACE ? atoi(LLAMA_TRACE) : 0;
+ 
+@@ -3836,6 +3846,13 @@ private:
+ 
+             generating.push_back(&slot);
+ 
++            if (slot.spec_early) {
++                // host mod spec-draft-early: post_decode() set this slot's draft params and launched its draft
++                slot.spec_early = false;
++                drafting.push_back(&slot);
++                return;
++            }
++
+             if (spec) {
+                 common_speculative_get_draft_params(spec.get(), slot.id).drafting = false;
+ 
+@@ -5003,6 +5020,37 @@ private:
+ 
+             slot.mem.seq_rm(slot.id, slot.prompt.tokens.pos_next(), -1);
+ 
++            // host mod spec-draft-early: set the next draft's params as update_slots() will and launch its pass, so
++            // the draft runs while the accepted tokens are sent; a reply that ends below drops it (slot reset)
++            if (spec_draft_early && slots.size() == 1 && !slot.audio_stream &&
++                    slot.task->type != SERVER_TASK_TYPE_TTS && slot.task->type != SERVER_TASK_TYPE_REALTIME &&
++                    ctx_dft_seq_rm_type != COMMON_CONTEXT_SEQ_RM_TYPE_FULL && slot.prompt.n_tokens() + 1 < slot.n_ctx) {
++                slot.stats.n_gen += ids.size(); // the count update_slots() sees, after the loop below
++                const int n_draft_max = slot.get_n_draft_max();
++                slot.stats.n_gen -= ids.size();
++                if (n_draft_max > 0) {
++                    slot.spec_draft_q.clear();
++                    slot.spec_ckpt.update_pos(
++                            slot.prompt.n_tokens(),
++                            llama_memory_seq_pos_min(llama_get_memory(ctx_tgt), slot.id),
++                            llama_memory_seq_pos_max(llama_get_memory(ctx_tgt), slot.id));
++                    slot.spec_prompt = slot.prompt.tokens.get_text_tokens();
++                    common_speculative_get_draft_params(spec.get(), slot.id) = {
++                        /* .drafting = */ true,
++                        /* .n_max    = */ n_draft_max,
++                        /* .pos0     = */ slot.prompt.tokens.pos_next(),
++                        /* .id_last  = */ slot.sampled,
++                        /* .prompt   = */ &slot.spec_prompt,
++                        /* .result   = */ &slot.spec_draft,
++                        /* .result_q = */ slot.use_spec_rejection() ? &slot.spec_draft_q : nullptr,
++                        /* .temp     = */ slot.task->params.sampling.temp,
++                        /* .seed     = */ slot.task->params.sampling.seed,
++                    };
++                    common_speculative_draft_launch(spec.get());
++                    slot.spec_early = true;
++                }
++            }
++
+             for (size_t i = 0; i < ids.size(); ++i) {
+                 completion_token_output result;
+ 

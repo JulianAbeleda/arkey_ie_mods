@@ -43,7 +43,7 @@
    "applier": "git_apply",
    "verified": {
     "state": "tree",
-    "why": "port-master-kernels-hook: the kernels module (ext-kernels, ext-kernels-window) on 8e23278c7",
+    "why": "port-master-kernels-hook: the kernels module (ext-kernels, ext-kernels-window) on 8e23278c7; port-master-host: the kernels module (ext-kernels, ext-kernels-window) and the host module (spec-draft-early, inject-dev-wait, sched-spin) on 8e23278c7",
     "entries": []
    }
   },
@@ -640,6 +640,162 @@
     "check"
    ],
    "module": "kernels"
+  },
+  {
+   "id": "llama.cpp/8e23278c7/spec-draft-early",
+   "engine": "llama.cpp",
+   "version": "8e23278c7",
+   "name": "spec-draft-early",
+   "title": "the server launches the next draft pass before it sends the accepted tokens",
+   "state": "series",
+   "order": 3,
+   "applier": "git_apply",
+   "base": {
+    "kind": "git_commit",
+    "commit": "8e23278c7c36f4429fb237467d50e2935a91e655"
+   },
+   "switch": {
+    "kind": "env",
+    "name": "LLAMA_SPEC_DRAFT_EARLY",
+    "on": "1"
+   },
+   "switch_null_why": null,
+   "check": null,
+   "check_needs": [],
+   "marker": "LLAMA_SPEC_DRAFT_EARLY",
+   "knobs": [
+    "LLAMA_SPEC_DRAFT_EARLY"
+   ],
+   "output": "untested",
+   "patch": "engines/llama.cpp/8e23278c7/patches/host.patch",
+   "sha256": "e17fca7bffe059332d992f1b263eec7bfa11d3e7398516563153d585e48b9b19",
+   "lines": {
+    "added": 142,
+    "removed": 6
+   },
+   "budget": {
+    "added": 150,
+    "removed": 6
+   },
+   "files": [
+    "common/speculative.cpp",
+    "common/speculative.h",
+    "ggml/src/ggml-cuda/ggml-cuda.cu",
+    "src/llama-context.cpp",
+    "tools/server/server-context.cpp"
+   ],
+   "depends_on": {
+    "apply": [],
+    "run": []
+   },
+   "rule_exceptions": [
+    "check"
+   ],
+   "module": "host"
+  },
+  {
+   "id": "llama.cpp/8e23278c7/inject-dev-wait",
+   "engine": "llama.cpp",
+   "version": "8e23278c7",
+   "name": "inject-dev-wait",
+   "title": "the draft waits on the device, not the host, for the target's layer inputs",
+   "state": "series",
+   "order": 4,
+   "applier": "git_apply",
+   "base": {
+    "kind": "git_commit",
+    "commit": "8e23278c7c36f4429fb237467d50e2935a91e655"
+   },
+   "switch": {
+    "kind": "env",
+    "name": "LLAMA_INJECT_DEV_WAIT",
+    "on": "1"
+   },
+   "switch_null_why": null,
+   "check": null,
+   "check_needs": [],
+   "marker": "LLAMA_INJECT_DEV_WAIT",
+   "knobs": [
+    "LLAMA_INJECT_DEV_WAIT"
+   ],
+   "output": "untested",
+   "patch": "engines/llama.cpp/8e23278c7/patches/host.patch",
+   "sha256": "e17fca7bffe059332d992f1b263eec7bfa11d3e7398516563153d585e48b9b19",
+   "lines": {
+    "added": 142,
+    "removed": 6
+   },
+   "budget": {
+    "added": 150,
+    "removed": 6
+   },
+   "files": [
+    "common/speculative.cpp",
+    "common/speculative.h",
+    "ggml/src/ggml-cuda/ggml-cuda.cu",
+    "src/llama-context.cpp",
+    "tools/server/server-context.cpp"
+   ],
+   "depends_on": {
+    "apply": [],
+    "run": []
+   },
+   "rule_exceptions": [
+    "check"
+   ],
+   "module": "host"
+  },
+  {
+   "id": "llama.cpp/8e23278c7/sched-spin",
+   "engine": "llama.cpp",
+   "version": "8e23278c7",
+   "name": "sched-spin",
+   "title": "CUDA devices spin on syncs (cudaDeviceScheduleSpin) on every compute capability",
+   "state": "series",
+   "order": 5,
+   "applier": "git_apply",
+   "base": {
+    "kind": "git_commit",
+    "commit": "8e23278c7c36f4429fb237467d50e2935a91e655"
+   },
+   "switch": {
+    "kind": "env",
+    "name": "GGML_CUDA_SCHED_SPIN",
+    "on": "1"
+   },
+   "switch_null_why": null,
+   "check": null,
+   "check_needs": [],
+   "marker": "GGML_CUDA_SCHED_SPIN",
+   "knobs": [
+    "GGML_CUDA_SCHED_SPIN"
+   ],
+   "output": "untested",
+   "patch": "engines/llama.cpp/8e23278c7/patches/host.patch",
+   "sha256": "e17fca7bffe059332d992f1b263eec7bfa11d3e7398516563153d585e48b9b19",
+   "lines": {
+    "added": 142,
+    "removed": 6
+   },
+   "budget": {
+    "added": 150,
+    "removed": 6
+   },
+   "files": [
+    "common/speculative.cpp",
+    "common/speculative.h",
+    "ggml/src/ggml-cuda/ggml-cuda.cu",
+    "src/llama-context.cpp",
+    "tools/server/server-context.cpp"
+   ],
+   "depends_on": {
+    "apply": [],
+    "run": []
+   },
+   "rule_exceptions": [
+    "check"
+   ],
+   "module": "host"
   },
   {
    "id": "llama.cpp/b12521/sparse-direct",
