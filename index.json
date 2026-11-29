@@ -43,7 +43,7 @@
    "applier": "git_apply",
    "verified": {
     "state": "tree",
-    "why": "port-master-kernels-hook: the kernels module (ext-kernels, ext-kernels-window) on 8e23278c7; port-master-host: the kernels module (ext-kernels, ext-kernels-window) and the host module (spec-draft-early, inject-dev-wait, sched-spin) on 8e23278c7; attn-q8-bias-vec: the kernels module (ext-kernels, ext-kernels-window), the host module (spec-draft-early, inject-dev-wait, sched-spin) and the attn module (fattn-bias-vec) on 8e23278c7",
+    "why": "port-master-kernels-hook: the kernels module (ext-kernels, ext-kernels-window) on 8e23278c7; port-master-host: the kernels module (ext-kernels, ext-kernels-window) and the host module (spec-draft-early, inject-dev-wait, sched-spin) on 8e23278c7; attn-q8-bias-vec: the kernels module (ext-kernels, ext-kernels-window), the host module (spec-draft-early, inject-dev-wait, sched-spin) and the attn module (fattn-bias-vec, tile-q8) on 8e23278c7",
     "entries": []
    }
   },
@@ -824,17 +824,73 @@
    ],
    "output": "untested",
    "patch": "engines/llama.cpp/8e23278c7/patches/attn.patch",
-   "sha256": "5f9e32cf172d91045684625d85506248a317f90c86e719e7515b9bfb01161ddc",
+   "sha256": "08c6daf32c9f2d9be07ad4a38f0b151c07a3a0d35a68647905eaadb6669cfd7e",
    "lines": {
-    "added": 39,
-    "removed": 2
+    "added": 128,
+    "removed": 11
    },
    "budget": {
-    "added": 50,
-    "removed": 2
+    "added": 140,
+    "removed": 11
    },
    "files": [
     "ggml/src/ggml-cuda/fattn-common.cuh",
+    "ggml/src/ggml-cuda/fattn-tile-q8.cu",
+    "ggml/src/ggml-cuda/fattn-tile.cu",
+    "ggml/src/ggml-cuda/fattn-tile.cuh",
+    "ggml/src/ggml-cuda/fattn-vec.cuh",
+    "ggml/src/ggml-cuda/fattn.cu"
+   ],
+   "depends_on": {
+    "apply": [],
+    "run": []
+   },
+   "rule_exceptions": [
+    "check"
+   ],
+   "module": "attn"
+  },
+  {
+   "id": "llama.cpp/8e23278c7/tile-q8",
+   "engine": "llama.cpp",
+   "version": "8e23278c7",
+   "name": "tile-q8",
+   "title": "indexed-bias tile attention reads q8_0 K/V in its tile load, no f16 copy",
+   "state": "series",
+   "order": 7,
+   "applier": "git_apply",
+   "base": {
+    "kind": "git_commit",
+    "commit": "8e23278c7c36f4429fb237467d50e2935a91e655"
+   },
+   "switch": {
+    "kind": "env",
+    "name": "GGML_CUDA_FATTN_TILE_Q8",
+    "on": "1"
+   },
+   "switch_null_why": null,
+   "check": null,
+   "check_needs": [],
+   "marker": "GGML_CUDA_FATTN_TILE_Q8",
+   "knobs": [
+    "GGML_CUDA_FATTN_TILE_Q8"
+   ],
+   "output": "untested",
+   "patch": "engines/llama.cpp/8e23278c7/patches/attn.patch",
+   "sha256": "08c6daf32c9f2d9be07ad4a38f0b151c07a3a0d35a68647905eaadb6669cfd7e",
+   "lines": {
+    "added": 128,
+    "removed": 11
+   },
+   "budget": {
+    "added": 140,
+    "removed": 11
+   },
+   "files": [
+    "ggml/src/ggml-cuda/fattn-common.cuh",
+    "ggml/src/ggml-cuda/fattn-tile-q8.cu",
+    "ggml/src/ggml-cuda/fattn-tile.cu",
+    "ggml/src/ggml-cuda/fattn-tile.cuh",
     "ggml/src/ggml-cuda/fattn-vec.cuh",
     "ggml/src/ggml-cuda/fattn.cu"
    ],

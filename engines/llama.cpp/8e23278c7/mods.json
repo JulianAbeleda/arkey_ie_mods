@@ -76,25 +76,42 @@
   },
   {
    "name": "attn",
-   "title": "flash-attention kernel choice: which CUDA kernel serves an attention shape",
-   "point": "the CUDA backend flash-attention dispatch (fattn.cu ggml_cuda_get_best_fattn_kernel) and the vec kernel cases it calls (fattn-vec.cuh)",
+   "title": "flash-attention kernel choice and K/V reads for the indexed-bias attention",
+   "point": "the CUDA backend flash-attention dispatch (fattn.cu ggml_cuda_get_best_fattn_kernel, ggml_cuda_flash_attn_ext_get_alloc_size), the vec kernel cases (fattn-vec.cuh) and the tile kernel's K/V tile load and dispatch (fattn-common.cuh, fattn-tile.cuh, fattn-tile.cu, fattn-tile-q8.cu)",
    "patch": "patches/attn.patch",
    "files": [
     "ggml/src/ggml-cuda/fattn-common.cuh",
+    "ggml/src/ggml-cuda/fattn-tile-q8.cu",
+    "ggml/src/ggml-cuda/fattn-tile.cu",
+    "ggml/src/ggml-cuda/fattn-tile.cuh",
     "ggml/src/ggml-cuda/fattn-vec.cuh",
     "ggml/src/ggml-cuda/fattn.cu"
    ],
    "lines": {
-    "added": 39,
-    "removed": 2
+    "added": 128,
+    "removed": 11
    },
    "budget": {
-    "added": 50,
-    "removed": 2
+    "added": 140,
+    "removed": 11
    },
    "static": {
-    "hunks_removing_stock_lines": 2
-   }
+    "hunks_removing_stock_lines": 10
+   },
+   "budget_raised": [
+    {
+     "from": {
+      "added": 50,
+      "removed": 2
+     },
+     "to": {
+      "added": 140,
+      "removed": 11
+     },
+     "why": "tile-q8: +89 -9 lines (a q8_0 K/V tile loader, the tile launches' f16-copy flags by KV type, one q8_0 instance file, the dispatch and alloc-size switch); budget by budget_rule",
+     "date": "2026-11-29"
+    }
+   ]
   }
  ],
  "mods": [
@@ -348,6 +365,45 @@
      "why": "no check mode: the kernel choice is the switch; acceptance and reply identity counts against the switch-off build are the evidence (run folder)"
     }
    ]
+  },
+  {
+   "name": "tile-q8",
+   "title": "indexed-bias tile attention reads q8_0 K/V in its tile load, no f16 copy",
+   "module": "attn",
+   "engine": "llama.cpp",
+   "base": "8e23278c7",
+   "switch": {
+    "kind": "env",
+    "name": "GGML_CUDA_FATTN_TILE_Q8",
+    "on": "1"
+   },
+   "check": null,
+   "reads": [],
+   "marker": "GGML_CUDA_FATTN_TILE_Q8",
+   "depends_on": {
+    "apply": [],
+    "run": []
+   },
+   "output": {
+    "label": "untested",
+    "evidence": {
+     "run": "boltbeam-runs/inkling-attn-q8-20261129",
+     "numbers": "Built; count-only identity and op tests in the run folder README; not timed. Meant to be bit-equal to the switch-off tile path: each value is __hmul2(half2(q), d), the arithmetic of dequantize_block_q8_0_f16, and the kernels used have the f16 kernels' registers and shared memory"
+    }
+   },
+   "exercised_by": "a tile FLASH_ATTN_EXT with an indexed bias, head size 128 (K and V), no logit softcap, q8_0 K and V, more than 4 Q columns (8-, 16- and 32-column tiles), with or without kv_rows",
+   "limits": [
+    "2-4 Q columns keep the f16 copy: the q8_0 kernels of the 2- and 4-column tiles use more registers than the f16 ones (233/179 against 189/165 on sm_120a), so a different occupancy, KV split and combine order: not bit-equal",
+    "bit equality also rests on the 8/16/32-column q8_0 and f16 kernels having the same registers (128, the launch bound) and shared memory, so the same parallel_blocks: checked by ptxas on sm_120a only",
+    "the q8_0 tile load is the non-cp.async path with a half2 tile (fast-fp16 devices); no other K/V type, head size or softcap",
+    "no f16 K/V scratch is reserved for these nodes (alloc size), and no dequantize launch"
+   ],
+   "rule_exceptions": [
+    {
+     "rule": "check",
+     "why": "no check mode: reply identity against the switch-off build and test-backend-ops are the evidence (run folder)"
+    }
+   ]
   }
  ],
  "parked": [],
@@ -488,7 +544,7 @@
    "id": "attn-q8-bias-vec",
    "path": "storage-tmp/attn-q8-20261129/tree",
    "what": "a byte copy (.git left out) of the worktree the attn module was written in (storage-tmp/attn-q8-20261129/src, 8e23278c7 with the kernels, host and attn modules); boltbeam mods apply builds a clone of the base with these patches into boltbeam-engines/llama.cpp/attn-q8-20261129",
-   "contains": "the kernels module (ext-kernels, ext-kernels-window), the host module (spec-draft-early, inject-dev-wait, sched-spin) and the attn module (fattn-bias-vec) on 8e23278c7",
+   "contains": "the kernels module (ext-kernels, ext-kernels-window), the host module (spec-draft-early, inject-dev-wait, sched-spin) and the attn module (fattn-bias-vec, tile-q8) on 8e23278c7",
    "apply": [
     "patches/kernels.patch",
     "patches/host.patch",
