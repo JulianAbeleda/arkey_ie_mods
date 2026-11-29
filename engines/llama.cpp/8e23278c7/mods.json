@@ -88,11 +88,11 @@
     "ggml/src/ggml-cuda/fattn.cu"
    ],
    "lines": {
-    "added": 128,
+    "added": 144,
     "removed": 11
    },
    "budget": {
-    "added": 140,
+    "added": 160,
     "removed": 11
    },
    "static": {
@@ -109,6 +109,18 @@
       "removed": 11
      },
      "why": "tile-q8: +89 -9 lines (a q8_0 K/V tile loader, the tile launches' f16-copy flags by KV type, one q8_0 instance file, the dispatch and alloc-size switch); budget by budget_rule",
+     "date": "2026-11-29"
+    },
+    {
+     "from": {
+      "added": 140,
+      "removed": 11
+     },
+     "to": {
+      "added": 160,
+      "removed": 11
+     },
+     "why": "tile-q8: +16 lines (value 2 keeps the f16 scratch reserved, to separate the kernel from the buffer layout in identity checks; a no-fast-fp16 stub so multi-arch builds compile); budget by budget_rule",
      "date": "2026-11-29"
     }
    ]
@@ -393,10 +405,10 @@
    },
    "exercised_by": "a tile FLASH_ATTN_EXT with an indexed bias, head size 128 (K and V), no logit softcap, q8_0 K and V, more than 4 Q columns (8-, 16- and 32-column tiles), with or without kv_rows",
    "limits": [
+    "GGML_CUDA_FATTN_TILE_Q8=1: no f16 scratch reserved for these nodes; =2: the same kernel with the f16 scratch still reserved (the stock buffer layout), to separate the kernel from the memory layout in identity checks",
     "2-4 Q columns keep the f16 copy: the q8_0 kernels of the 2- and 4-column tiles use more registers than the f16 ones (233/179 against 189/165 on sm_120a), so a different occupancy, KV split and combine order: not bit-equal",
     "bit equality also rests on the 8/16/32-column q8_0 and f16 kernels having the same registers (128, the launch bound) and shared memory, so the same parallel_blocks: checked by ptxas on sm_120a only",
-    "the q8_0 tile load is the non-cp.async path with a half2 tile (fast-fp16 devices); no other K/V type, head size or softcap",
-    "no f16 K/V scratch is reserved for these nodes (alloc size), and no dequantize launch"
+    "the q8_0 tile load is the non-cp.async path with a half2 tile (fast-fp16 devices; a float tile compiles to a stub, never dispatched); no other K/V type, head size or softcap"
    ],
    "rule_exceptions": [
     {

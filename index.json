@@ -824,13 +824,13 @@
    ],
    "output": "untested",
    "patch": "engines/llama.cpp/8e23278c7/patches/attn.patch",
-   "sha256": "08c6daf32c9f2d9be07ad4a38f0b151c07a3a0d35a68647905eaadb6669cfd7e",
+   "sha256": "abba3535ec480163506099516c58e692045e329d340a0f1a3fca5190e994b18f",
    "lines": {
-    "added": 128,
+    "added": 144,
     "removed": 11
    },
    "budget": {
-    "added": 140,
+    "added": 160,
     "removed": 11
    },
    "files": [
@@ -877,13 +877,13 @@
    ],
    "output": "untested",
    "patch": "engines/llama.cpp/8e23278c7/patches/attn.patch",
-   "sha256": "08c6daf32c9f2d9be07ad4a38f0b151c07a3a0d35a68647905eaadb6669cfd7e",
+   "sha256": "abba3535ec480163506099516c58e692045e329d340a0f1a3fca5190e994b18f",
    "lines": {
-    "added": 128,
+    "added": 144,
     "removed": 11
    },
    "budget": {
-    "added": 140,
+    "added": 160,
     "removed": 11
    },
    "files": [
