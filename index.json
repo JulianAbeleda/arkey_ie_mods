@@ -668,14 +668,14 @@
    ],
    "output": "untested",
    "patch": "engines/llama.cpp/8e23278c7/patches/host.patch",
-   "sha256": "e17fca7bffe059332d992f1b263eec7bfa11d3e7398516563153d585e48b9b19",
+   "sha256": "81edf3e83de5ae39747773c7e713123d6dd87e2d3b2d027537afebc32342ec1b",
    "lines": {
-    "added": 142,
-    "removed": 6
+    "added": 153,
+    "removed": 7
    },
    "budget": {
-    "added": 150,
-    "removed": 6
+    "added": 170,
+    "removed": 7
    },
    "files": [
     "common/speculative.cpp",
@@ -698,7 +698,7 @@
    "engine": "llama.cpp",
    "version": "8e23278c7",
    "name": "inject-dev-wait",
-   "title": "the draft waits on the device, not the host, for the target's layer inputs",
+   "title": "the catch-up is queued before the host waits on the verify (device wait)",
    "state": "series",
    "order": 4,
    "applier": "git_apply",
@@ -720,14 +720,14 @@
    ],
    "output": "untested",
    "patch": "engines/llama.cpp/8e23278c7/patches/host.patch",
-   "sha256": "e17fca7bffe059332d992f1b263eec7bfa11d3e7398516563153d585e48b9b19",
+   "sha256": "81edf3e83de5ae39747773c7e713123d6dd87e2d3b2d027537afebc32342ec1b",
    "lines": {
-    "added": 142,
-    "removed": 6
+    "added": 153,
+    "removed": 7
    },
    "budget": {
-    "added": 150,
-    "removed": 6
+    "added": 170,
+    "removed": 7
    },
    "files": [
     "common/speculative.cpp",
@@ -772,14 +772,14 @@
    ],
    "output": "untested",
    "patch": "engines/llama.cpp/8e23278c7/patches/host.patch",
-   "sha256": "e17fca7bffe059332d992f1b263eec7bfa11d3e7398516563153d585e48b9b19",
+   "sha256": "81edf3e83de5ae39747773c7e713123d6dd87e2d3b2d027537afebc32342ec1b",
    "lines": {
-    "added": 142,
-    "removed": 6
+    "added": 153,
+    "removed": 7
    },
    "budget": {
-    "added": 150,
-    "removed": 6
+    "added": 170,
+    "removed": 7
    },
    "files": [
     "common/speculative.cpp",

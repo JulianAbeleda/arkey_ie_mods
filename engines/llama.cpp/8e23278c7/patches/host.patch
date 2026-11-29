@@ -192,7 +192,7 @@ index 35308bf3e..809b41807 100644
              // which trips the Metal command buffer timeout on long prompts
              ggml_backend_event_synchronize(inject_src->ev_layer_inp_written.get());
 diff --git a/tools/server/server-context.cpp b/tools/server/server-context.cpp
-index a9040260c..67aa7ef9b 100644
+index a9040260c..d27b0f6e5 100644
 --- a/tools/server/server-context.cpp
 +++ b/tools/server/server-context.cpp
 @@ -309,6 +309,7 @@ struct server_slot {
@@ -215,25 +215,28 @@ index a9040260c..67aa7ef9b 100644
              spec_draft.clear();
              spec_i_batch.clear();
              spec_ckpt.clear();
-@@ -1126,6 +1132,7 @@ private:
+@@ -1126,6 +1132,8 @@ private:
      std::vector<server_slot> slots;
  
      int trace = 0;        // env: LLAMA_TRACE
 +    bool spec_draft_early = false; // env: LLAMA_SPEC_DRAFT_EARLY (host mod spec-draft-early)
++    bool inject_dev_wait  = false; // env: LLAMA_INJECT_DEV_WAIT (host mod inject-dev-wait)
      int slots_debug = 0;  // env: LLAMA_SERVER_SLOTS_DEBUG
      int slots_n_diff = 0; // env: LLAMA_SERVER_SLOTS_N_DIFF
  
-@@ -1580,6 +1587,9 @@ private:
+@@ -1580,6 +1588,11 @@ private:
          }
  
          {
 +            const char * LLAMA_SPEC_DRAFT_EARLY = getenv("LLAMA_SPEC_DRAFT_EARLY");
 +            spec_draft_early = LLAMA_SPEC_DRAFT_EARLY && atoi(LLAMA_SPEC_DRAFT_EARLY) != 0;
++            const char * LLAMA_INJECT_DEV_WAIT = getenv("LLAMA_INJECT_DEV_WAIT");
++            inject_dev_wait = LLAMA_INJECT_DEV_WAIT && atoi(LLAMA_INJECT_DEV_WAIT) != 0;
 +
              const char * LLAMA_TRACE = getenv("LLAMA_TRACE");
              trace = LLAMA_TRACE ? atoi(LLAMA_TRACE) : 0;
  
-@@ -3836,6 +3846,13 @@ private:
+@@ -3836,6 +3849,13 @@ private:
  
              generating.push_back(&slot);
  
@@ -247,7 +250,32 @@ index a9040260c..67aa7ef9b 100644
              if (spec) {
                  common_speculative_get_draft_params(spec.get(), slot.id).drafting = false;
  
-@@ -5003,6 +5020,37 @@ private:
+@@ -4659,8 +4679,15 @@ private:
+         // yield to the queue, so we can still handle metrics tasks while decoding
+         // note: the sync is done here too, so that the wait is also covered by the yield
+         int ret = 0;
++        bool spec_done = false;
++        bool spec_ok   = true;
+         queue_tasks.yield_to_queue([&]() {
+             ret = llama_process(ctx_tgt, LLAMA_PROCESS_TYPE_DECODE, batch.view.get());
++            if (ret == 0 && spec && inject_dev_wait) {
++                // host mod inject-dev-wait: queue the draft's catch-up before the host waits on this batch
++                spec_ok   = common_speculative_process(spec.get(), batch.view);
++                spec_done = true;
++            }
+             if (ret == 0 && has_output) {
+                 llama_synchronize(ctx_tgt);
+             }
+@@ -4725,7 +4752,7 @@ private:
+         if (spec) {
+             bool ok = true;
+             queue_tasks.yield_to_queue([&]() {
+-                ok = common_speculative_process(spec.get(), batch.view);
++                ok = spec_done ? spec_ok : common_speculative_process(spec.get(), batch.view);
+             });
+ 
+             if (!ok) {
+@@ -5003,6 +5030,37 @@ private:
  
              slot.mem.seq_rm(slot.id, slot.prompt.tokens.pos_next(), -1);
  

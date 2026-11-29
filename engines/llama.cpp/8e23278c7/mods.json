@@ -49,16 +49,30 @@
     "tools/server/server-context.cpp"
    ],
    "lines": {
-    "added": 142,
-    "removed": 6
+    "added": 153,
+    "removed": 7
    },
    "budget": {
-    "added": 150,
-    "removed": 6
+    "added": 170,
+    "removed": 7
    },
    "static": {
-    "hunks_removing_stock_lines": 4
-   }
+    "hunks_removing_stock_lines": 5
+   },
+   "budget_raised": [
+    {
+     "from": {
+      "added": 150,
+      "removed": 6
+     },
+     "to": {
+      "added": 170,
+      "removed": 7
+     },
+     "why": "inject-dev-wait: +11 -1 lines (the server queues the catch-up before its host sync on the verify; without it the device wait is a no-op on decode steps, the target is already synced); budget by budget_rule",
+     "date": "2026-11-28"
+    }
+   ]
   }
  ],
  "mods": [
@@ -198,7 +212,7 @@
   },
   {
    "name": "inject-dev-wait",
-   "title": "the draft waits on the device, not the host, for the target's layer inputs",
+   "title": "the catch-up is queued before the host waits on the verify (device wait)",
    "module": "host",
    "engine": "llama.cpp",
    "base": "8e23278c7",
@@ -223,8 +237,9 @@
    },
    "exercised_by": "every draft-context decode that reads the target's layer-input device buffer (DFlash catch-up)",
    "limits": [
-    "CUDA backend only (backend registry name CUDA); every other backend keeps the stock host wait (the stock comment: Metal command-buffer timeout)",
-    "on this base the scheduler still synchronizes the draft's stream when it copies host inputs to the first split (ggml-backend.cpp ggml_backend_sched_compute_splits, host_read_pending / ggml_backend_synchronize), so the host still blocks until the target batch ends: the overlap is the graph build and input setting only, not the launch",
+    "two parts under one switch: the server queues the draft's catch-up (common_speculative_process) right after the target's llama_process, before its llama_synchronize, instead of after it; and the draft context waits for the target's layer-input event on the device instead of on the host. Either alone does nothing on a decode step: stock synchronizes the target on the host (server-context.cpp, has_output) before the catch-up is built, so the event is already complete",
+    "CUDA backend only for the device wait (backend registry name CUDA); every other backend keeps the stock host wait (the stock comment: Metal command-buffer timeout), and with a host wait the reordered catch-up blocks the host until the target batch ends, as stock does after its sync",
+    "on this base the scheduler still synchronizes the draft's stream when it copies host inputs to the first split (ggml-backend.cpp ggml_backend_sched_compute_splits: host_read_pending / ggml_backend_synchronize), so the host still blocks until the target batch ends before the catch-up launches: the overlap is the catch-up's graph build and input setting, not its launch",
     "untested: no reply identity measured yet"
    ],
    "rule_exceptions": [
