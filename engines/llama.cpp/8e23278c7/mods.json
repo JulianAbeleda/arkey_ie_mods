@@ -73,6 +73,28 @@
      "date": "2026-11-28"
     }
    ]
+  },
+  {
+   "name": "attn",
+   "title": "flash-attention kernel choice: which CUDA kernel serves an attention shape",
+   "point": "the CUDA backend flash-attention dispatch (fattn.cu ggml_cuda_get_best_fattn_kernel) and the vec kernel cases it calls (fattn-vec.cuh)",
+   "patch": "patches/attn.patch",
+   "files": [
+    "ggml/src/ggml-cuda/fattn-common.cuh",
+    "ggml/src/ggml-cuda/fattn-vec.cuh",
+    "ggml/src/ggml-cuda/fattn.cu"
+   ],
+   "lines": {
+    "added": 39,
+    "removed": 2
+   },
+   "budget": {
+    "added": 50,
+    "removed": 2
+   },
+   "static": {
+    "hunks_removing_stock_lines": 2
+   }
   }
  ],
  "mods": [
@@ -286,6 +308,46 @@
      "why": "no check mode: a scheduling flag, no computation changes"
     }
    ]
+  },
+  {
+   "name": "fattn-bias-vec",
+   "title": "indexed-bias attention, 2-N query columns: vec kernel on the stored K/V",
+   "module": "attn",
+   "engine": "llama.cpp",
+   "base": "8e23278c7",
+   "switch": {
+    "kind": "env",
+    "name": "GGML_CUDA_FATTN_BIAS_VEC",
+    "on": "8"
+   },
+   "check": null,
+   "reads": [],
+   "marker": "GGML_CUDA_FATTN_BIAS_VEC",
+   "depends_on": {
+    "apply": [],
+    "run": []
+   },
+   "output": {
+    "label": "untested",
+    "evidence": {
+     "run": "boltbeam-runs/inkling-attn-q8-20261129",
+     "numbers": "Built, count-only checks in the run folder README; not timed. Different arithmetic from the tile kernel it replaces (Q quantized to q8_1 against q8_0 K, as stock single-column decode does): not bit-equal to the switch-off build"
+    }
+   },
+   "exercised_by": "a FLASH_ATTN_EXT with an indexed bias (llama-graph bias_table / bias_indices), head size 128, no logit softcap, 2..N Q columns (a speculative verify batch), K/V of a type with a vec instance (q8_0-q8_0 measured)",
+   "limits": [
+    "N = the switch value, 2..64 (above 64 = 64; unset, 0 or 1 = stock: only one Q column takes the vec kernel); columns run 2, 4 or 8 a block, a wider batch in several blocks of 8, each block reading the whole K/V",
+    "head size 128 only (the dispatch keeps 64 on tile: the vec kernel's shared buffer holds 8 columns only at D >= 128); logit softcap keeps tile",
+    "n_kv a multiple of 256, as stock single-column vec with a bias",
+    "the vec kernel quantizes Q to q8_1 for a quantized K; the tile kernel it replaces reads an f16 copy of K/V: different arithmetic, the verify logits are not bit-equal to the switch-off build",
+    "no f16 K/V copy for this node: the tile kernel's dequantize of the whole K/V each step is gone for these shapes"
+   ],
+   "rule_exceptions": [
+    {
+     "rule": "check",
+     "why": "no check mode: the kernel choice is the switch; acceptance and reply identity counts against the switch-off build are the evidence (run folder)"
+    }
+   ]
   }
  ],
  "parked": [],
@@ -420,6 +482,17 @@
    "apply": [
     "patches/kernels.patch",
     "patches/host.patch"
+   ]
+  },
+  {
+   "id": "attn-q8-bias-vec",
+   "path": "storage-tmp/attn-q8-20261129/tree",
+   "what": "a byte copy (.git left out) of the worktree the attn module was written in (storage-tmp/attn-q8-20261129/src, 8e23278c7 with the kernels, host and attn modules); boltbeam mods apply builds a clone of the base with these patches into boltbeam-engines/llama.cpp/attn-q8-20261129",
+   "contains": "the kernels module (ext-kernels, ext-kernels-window), the host module (spec-draft-early, inject-dev-wait, sched-spin) and the attn module (fattn-bias-vec) on 8e23278c7",
+   "apply": [
+    "patches/kernels.patch",
+    "patches/host.patch",
+    "patches/attn.patch"
    ]
   }
  ]
