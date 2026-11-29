@@ -866,7 +866,7 @@
    "switch": {
     "kind": "env",
     "name": "GGML_CUDA_FATTN_TILE_Q8",
-    "on": "1"
+    "on": "2"
    },
    "switch_null_why": null,
    "check": null,

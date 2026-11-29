@@ -399,7 +399,7 @@
    "switch": {
     "kind": "env",
     "name": "GGML_CUDA_FATTN_TILE_Q8",
-    "on": "1"
+    "on": "2"
    },
    "check": null,
    "reads": [],
@@ -412,14 +412,14 @@
     "label": "untested",
     "evidence": {
      "run": "boltbeam-runs/inkling-attn-q8-20261129",
-     "numbers": "Built; count-only identity, op tests and a traced 255k turn in the run folder README; not timed. =2: replies identical to the switch-off build (6/6 public-lcb24, 3/3 turns 60-62 of the 256k session, build ece4f86, 2-4 columns still on f16); =1: not identical (the buffer layout, not the kernel: README)"
+     "numbers": "Code e79d01c, build tile-q8c-20261129 (run README checks 19, 20, 22, T3-T5). =2: replies identical to the switch-off build, 6/6 turns public-lcb24 and 3/3 turns 60-62 of the 256k session (count-only); test-backend-ops FLASH_ATTN_EXT 4548/4548 with the switch unset, =1 and =2. Timed (session-ab, replies identical in every run: 24/24 shallow, 73/73 deep): deep 73-turn session to 258k context, warm decode 105.0 -> 120.5 tok/s, +15.5 [95% CI +14.2, +16.7] over 2 pairs (T5; T4 one pair 105.4 -> 120.8); shallow 24 turns 219.0 -> 225.7 tok/s, one pair (T3). Machine-specific: RTX 5090 (sm_120a) at 400 W, 262,144 context, Q8_0 K/V, a block draft head with n-gram drafts, one session"
     }
    },
    "exercised_by": "a tile FLASH_ATTN_EXT with an indexed bias, head size 128 (K and V), no logit softcap, q8_0 K and V, any Q column count (2- to 32-column tiles), with or without kv_rows",
    "limits": [
-    "GGML_CUDA_FATTN_TILE_Q8=1: no f16 scratch reserved for these nodes; =2: the same kernel with the f16 scratch still reserved (the stock buffer layout), to separate the kernel from the memory layout in identity checks",
+    "GGML_CUDA_FATTN_TILE_Q8=2 (the switch's on value; any nonzero integer other than 1 behaves the same): the q8_0 tile load with the f16 scratch still reserved, the stock buffer layout, replies bit-identical. =1: the same kernel and no f16 scratch reserved, which frees ~1 GiB of VRAM at 262,144 context (CUDA0 compute buffer 1952 -> 925 MiB), but the replies differ from the switch-off build (lcb24 0/6, from token 306 of turn 1): the buffer layout changes them, not the kernel; the cause is not found",
     "the KV split (parallel_blocks) comes from the f16 instance's occupancy (launch_fattn fattn_kernel_occupancy), so it does not follow the q8_0 kernel's own registers (233/179 against 189/165 at 2/4 columns on sm_120a); the tile contents are the f16 path's values, so the sums are the f16 path's",
-    "the q8_0 tile load is the non-cp.async path with a half2 tile (fast-fp16 devices; a float tile compiles to a stub, never dispatched); no other K/V type, head size or softcap"
+    "the q8_0 tile load is the non-cp.async path with a half2 tile, for devices with fast fp16; without fast fp16 (compute capability 6.1 / Pascal and older) the float tile is a NO_DEVICE_CODE stub and ggml_cuda_fattn_tile_q8_applies has no device check, so with the switch set an indexed-bias attention there reaches the stub and aborts: do not set the switch on such devices (a device check is open); no other K/V type, head size or softcap"
    ],
    "rule_exceptions": [
     {
