@@ -824,14 +824,14 @@
    ],
    "output": "untested",
    "patch": "engines/llama.cpp/8e23278c7/patches/attn.patch",
-   "sha256": "abba3535ec480163506099516c58e692045e329d340a0f1a3fca5190e994b18f",
+   "sha256": "4ebe36dfd479d7922e81b8312645b55f49d9d3e519f4c4756433a444491ecba5",
    "lines": {
-    "added": 144,
-    "removed": 11
+    "added": 153,
+    "removed": 13
    },
    "budget": {
-    "added": 160,
-    "removed": 11
+    "added": 170,
+    "removed": 13
    },
    "files": [
     "ggml/src/ggml-cuda/fattn-common.cuh",
@@ -877,14 +877,14 @@
    ],
    "output": "untested",
    "patch": "engines/llama.cpp/8e23278c7/patches/attn.patch",
-   "sha256": "abba3535ec480163506099516c58e692045e329d340a0f1a3fca5190e994b18f",
+   "sha256": "4ebe36dfd479d7922e81b8312645b55f49d9d3e519f4c4756433a444491ecba5",
    "lines": {
-    "added": 144,
-    "removed": 11
+    "added": 153,
+    "removed": 13
    },
    "budget": {
-    "added": 160,
-    "removed": 11
+    "added": 170,
+    "removed": 13
    },
    "files": [
     "ggml/src/ggml-cuda/fattn-common.cuh",

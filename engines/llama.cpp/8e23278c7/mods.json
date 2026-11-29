@@ -88,15 +88,15 @@
     "ggml/src/ggml-cuda/fattn.cu"
    ],
    "lines": {
-    "added": 144,
-    "removed": 11
+    "added": 153,
+    "removed": 13
    },
    "budget": {
-    "added": 160,
-    "removed": 11
+    "added": 170,
+    "removed": 13
    },
    "static": {
-    "hunks_removing_stock_lines": 10
+    "hunks_removing_stock_lines": 12
    },
    "budget_raised": [
     {
@@ -121,6 +121,18 @@
       "removed": 11
      },
      "why": "tile-q8: +16 lines (value 2 keeps the f16 scratch reserved, to separate the kernel from the buffer layout in identity checks; a no-fast-fp16 stub so multi-arch builds compile); budget by budget_rule",
+     "date": "2026-11-29"
+    },
+    {
+     "from": {
+      "added": 160,
+      "removed": 11
+     },
+     "to": {
+      "added": 170,
+      "removed": 13
+     },
+     "why": "tile-q8: +9 -2 lines (launch_fattn takes the occupancy of another kernel instance, so the q8_0 tile has the f16 tile's KV split at every column count; the more-than-4-columns limit is gone); budget by budget_rule",
      "date": "2026-11-29"
     }
    ]
@@ -400,14 +412,13 @@
     "label": "untested",
     "evidence": {
      "run": "boltbeam-runs/inkling-attn-q8-20261129",
-     "numbers": "Built; count-only identity and op tests in the run folder README; not timed. Meant to be bit-equal to the switch-off tile path: each value is __hmul2(half2(q), d), the arithmetic of dequantize_block_q8_0_f16, and the kernels used have the f16 kernels' registers and shared memory"
+     "numbers": "Built; count-only identity, op tests and a traced 255k turn in the run folder README; not timed. =2: replies identical to the switch-off build (6/6 public-lcb24, 3/3 turns 60-62 of the 256k session, build ece4f86, 2-4 columns still on f16); =1: not identical (the buffer layout, not the kernel: README)"
     }
    },
-   "exercised_by": "a tile FLASH_ATTN_EXT with an indexed bias, head size 128 (K and V), no logit softcap, q8_0 K and V, more than 4 Q columns (8-, 16- and 32-column tiles), with or without kv_rows",
+   "exercised_by": "a tile FLASH_ATTN_EXT with an indexed bias, head size 128 (K and V), no logit softcap, q8_0 K and V, any Q column count (2- to 32-column tiles), with or without kv_rows",
    "limits": [
     "GGML_CUDA_FATTN_TILE_Q8=1: no f16 scratch reserved for these nodes; =2: the same kernel with the f16 scratch still reserved (the stock buffer layout), to separate the kernel from the memory layout in identity checks",
-    "2-4 Q columns keep the f16 copy: the q8_0 kernels of the 2- and 4-column tiles use more registers than the f16 ones (233/179 against 189/165 on sm_120a), so a different occupancy, KV split and combine order: not bit-equal",
-    "bit equality also rests on the 8/16/32-column q8_0 and f16 kernels having the same registers (128, the launch bound) and shared memory, so the same parallel_blocks: checked by ptxas on sm_120a only",
+    "the KV split (parallel_blocks) comes from the f16 instance's occupancy (launch_fattn fattn_kernel_occupancy), so it does not follow the q8_0 kernel's own registers (233/179 against 189/165 at 2/4 columns on sm_120a); the tile contents are the f16 path's values, so the sums are the f16 path's",
     "the q8_0 tile load is the non-cp.async path with a half2 tile (fast-fp16 devices; a float tile compiles to a stub, never dispatched); no other K/V type, head size or softcap"
    ],
    "rule_exceptions": [
