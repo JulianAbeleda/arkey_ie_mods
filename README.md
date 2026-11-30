@@ -76,6 +76,8 @@ Also measured on 1.0.0: every expert on the GPU with a draft that keeps only its
 Full method, every run and how to reproduce:
 [benchmarks/llama.cpp-1.0.0-0.3.26](benchmarks/llama.cpp-1.0.0-0.3.26/README.md).
 
+kv-stream against Strata at 256k on a rented RTX 5090, one run each in two separate jobs (untimed box, ~5% drift between jobs): [benchmarks/llama.cpp-1.0.0-kv-stream-vs-strata-256k](benchmarks/llama.cpp-1.0.0-kv-stream-vs-strata-256k/README.md).
+
 Inkling 2 Mini on stock, unmodified llama.cpp 8e23278c7 (no mods), no draft against a DFlash2 draft head, 2 runs each:
 [benchmarks/inkling-2-mini-stock-llama.cpp-8e23278c7](benchmarks/inkling-2-mini-stock-llama.cpp-8e23278c7/README.md).
 
