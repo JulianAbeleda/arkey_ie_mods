@@ -76,6 +76,9 @@ Also measured on 1.0.0: every expert on the GPU with a draft that keeps only its
 Full method, every run and how to reproduce:
 [benchmarks/llama.cpp-1.0.0-0.3.26](benchmarks/llama.cpp-1.0.0-0.3.26/README.md).
 
+Inkling 2 Mini on stock, unmodified llama.cpp 8e23278c7 (no mods), no draft against a DFlash2 draft head, 2 runs each:
+[benchmarks/inkling-2-mini-stock-llama.cpp-8e23278c7](benchmarks/inkling-2-mini-stock-llama.cpp-8e23278c7/README.md).
+
 ### Test machine
 
 - GPU: NVIDIA RTX 5090 32 GB, capped at 450 W
