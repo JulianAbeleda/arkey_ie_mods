@@ -13,3 +13,7 @@
 # P6
 # parity-20261201 P6 (GPU, timed, one run): like-for-like with B1-deep, arm BEST (basalt-xlate-20261130/arms-best-20261201.txt: XBQ2DPGC + PROMPT_ATTN), --retries 2, build 995f96bac
 <local> <run-dir> --cap 400 --quiet -- env BOLTBEAM_ENGINES_FILE=<local> PYTHONPATH=<local> <local> -P -s -m boltbeam.cli session-ab --out <run-dir> --session <private-session-256k.json> --history recorded --arms-file <run-dir> --repeats 1 --order BEST --turns 1-73 --save-replies --power-cap 400 --retries 2 --wrap '<local> --max 12G --wait --' --server-argv "$(cat <run-dir>)" > <run-dir> 2>&1
+
+# P7
+# parity-20261201 P7 (GPU, timed, one run, build 7008d7f08): like-for-like with B1-deep, arm BESTAB4 (arms-bestab4.txt), --retries 2
+<local> <run-dir> --cap 400 --quiet -- env BOLTBEAM_ENGINES_FILE=<local> PYTHONPATH=<local> <local> -P -s -m boltbeam.cli session-ab --out <run-dir> --session <private-session-256k.json> --history recorded --arms-file <run-dir> --repeats 1 --order BESTAB4 --turns 1-73 --save-replies --power-cap 400 --retries 2 --wrap '<local> --max 12G --wait --' --server-argv "$(cat <run-dir>)" > <run-dir> 2>&1
