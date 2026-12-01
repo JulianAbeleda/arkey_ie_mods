@@ -81,6 +81,11 @@ kv-stream against Strata at 256k on a rented RTX 5090, one run each in two separ
 Inkling 2 Mini on stock, unmodified llama.cpp 8e23278c7 (no mods), no draft against a DFlash2 draft head, 2 runs each:
 [benchmarks/inkling-2-mini-stock-llama.cpp-8e23278c7](benchmarks/inkling-2-mini-stock-llama.cpp-8e23278c7/README.md).
 
+Inkling 2 Mini, llama.cpp with Basalt 0.6.0's decode kernels on GGUF against Basalt 0.6.0, 73-turn session to 258k,
+1 run each: decode 319.6 against 320.9 tok/s, time to first token 1.4 s against 0.5 s. The kernel build is local and
+not in this repo:
+[benchmarks/inkling-2-mini-basalt-0.6.0-parity](benchmarks/inkling-2-mini-basalt-0.6.0-parity/README.md).
+
 ### Test machine
 
 - GPU: NVIDIA RTX 5090 32 GB, capped at 450 W
