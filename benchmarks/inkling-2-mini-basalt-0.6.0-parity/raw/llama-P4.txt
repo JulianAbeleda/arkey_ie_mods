@@ -1,0 +1,15 @@
+session-ab: 1 arms x 1 repeats, turns 1-73, order XBQ2DPGC; back to back; history: recorded
+identity (reply sha256 per turn) against XBQ2DPGC's first run: XBQ2DPGC 73/73
+  decode identity XBQ2DPGC#1: 324.9 tok/s = 3.590 tok/step / 11.047 ms/step; acceptance 0.633, drafted/step 4.09 (73 turns, 8957 steps)
+gate 5 judged by rule gate5-effect-v3, figure a35918545223/llama.cpp/2026-11-25
+CPU contamination: a turn beside more than 0.26 cores of other programs could move its decode by more than a comparison absorbs in one turn (the quiet level: the median of 10 start-gate samples 0.122, 95% [0.083, 0.167], never above the quiet ceiling 0.165); 0 such turns, dropped from both arms in the clean rows (none)
+kernel threads (page reclaim, compaction, workqueues) not caused by the server, gated in bands and warm at their own measured effect over what a quiet run shows (0.029), not in turn 1 (the server's own reclaim after load): XBQ2DPGC#1 0.000 mean, 0.00 max
+gate 5 cannot see another program's GPU work; flags from the run's own readings (disclosed, not a verdict): none
+server memory XBQ2DPGC#1: cap 12.0 GiB, lifetime peak 7.9 GiB, read back after reclaim while the turns ran 0 MiB; it cannot give back 7.9 GiB (anon 5.8 + shmem 1.9 + kernel + mapped file 0.2)
+replies that loop: 18 of 72 warm turns repeat themselves more than any of the session's own recorded replies at least as long does (at most 0.138 of a reply's length) (XBQ2DPGC#1: [7, 16, 19, 20, 25, 28, 30, 32, 34, 36, 39, 46, 49, 50, 58, 61, 62, 73]); the 'no loop' band is the warm turns without them
+order (what ran right before each run; warm decode tok/s): an ORDER EFFECT is a state's runs apart from the runs after another arm by more than z 1.96 x the stored run-to-run SD 0.64% (a35918545223/llama.cpp/2026-11-25) x sqrt(1/n1 + 1/n2), 0 test(s) at 5% family-wise; this record's own pooled SD within the groups n/a (df 0)
+  XBQ2DPGC: XBQ2DPGC#1 325.8 (11.047 ms/step) after nothing of this run, peak 7.9 GiB
+    XBQ2DPGC#1: decode by depth <=71k 369.1 / <=133k 371.2 / <=197k 311.6 / <=258k 289.9; warm prefill 3274 ms; mapped file pages charged to the server 140 MiB
+    XBQ2DPGC#1: thinking asked off; top-level reasoning_effort 'none' sent; server caps {'supports_reasoning_effort': True, 'reasoning_effort_levels': ['none', 'minimal', 'low', 'medium', 'high', 'max']}; reasoning 56.9% of reply characters
+    after nothing of this run: 1 run(s), warm decode 325.8 tok/s (spread 325.8-325.8)
+RESULT: OK

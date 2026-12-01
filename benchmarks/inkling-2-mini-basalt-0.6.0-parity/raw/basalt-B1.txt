@@ -1,0 +1,20 @@
+session-ab: 1 arms x 1 repeats, turns 1-73, order basalt; back to back; history: recorded
+identity (reply sha256 per turn) against basalt's first run: basalt 73/73
+  decode identity basalt#1: 320.9 tok/s = 3.243 tok/step / 10.106 ms/step; acceptance 0.649, drafted/step 3.45 (73 turns, 9348 steps)
+gate 5 judged by rule gate5-effect-v3, figure a35918545223/llama.cpp/2026-11-25 (borrowed: this machine's figure is not measured; measured on the home dev box, one RTX 5090 (32 GiB), Ryzen 7 5800X (16 threads), 31 GiB RAM for engine llama.cpp; boltbeam session-contention-fit measures it)
+CPU contamination: a turn beside more than 0.22 cores of other programs could move its decode by more than a comparison absorbs in one turn (the quiet level: the median of 10 start-gate samples 0.076, 95% [0.060, 0.094], never above the quiet ceiling 0.165); 1 such turns, dropped from both arms in the clean rows (basalt#1: [12])
+kernel threads (page reclaim, compaction, workqueues) not caused by the server, gated in bands and warm at their own measured effect over what a quiet run shows (0.029), not in turn 1 (the server's own reclaim after load): basalt#1 0.012 mean, 0.59 max
+gate 5 cannot see another program's GPU work; flags from the run's own readings (disclosed, not a verdict): none
+server memory basalt#1: cap 16.0 GiB, lifetime peak 3.7 GiB, read back after reclaim while the turns ran 0 MiB; it cannot give back 3.5 GiB (anon 2.4 + shmem 0.9 + kernel + mapped file 0.2)
+replies that loop: 29 of 72 warm turns repeat themselves more than any of the session's own recorded replies at least as long does (at most 0.163 of a reply's length) (basalt#1: [2, 4, 5, 8, 10, 13, 16, 18, 19, 21, 25, 26, 29, 30, 33, 34, 38, 42, 45, 50, 54, 55, 59, 60, 61, 66, 69, 70, 73]); the 'no loop' band is the warm turns without them
+order (what ran right before each run; warm decode tok/s): an ORDER EFFECT is a state's runs apart from the runs after another arm by more than z 1.96 x the stored run-to-run SD 0.64% (a35918545223/llama.cpp/2026-11-25) x sqrt(1/n1 + 1/n2), 0 test(s) at 5% family-wise; this record's own pooled SD within the groups n/a (df 0)
+  basalt: basalt#1 321.0 (10.106 ms/step) after nothing of this run, peak 3.7 GiB
+    basalt#1: decode by depth <=71k 381.7 / <=133k 348.3 / <=197k 306.3 / <=258k 287.1; warm prefill 466 ms; mapped file pages charged to the server 130 MiB
+    basalt#1: the engine does not honour ignore_eos: turns end at the model's end of turn, so each band holds its own count of decode tokens (<=71k 5838 / <=133k 6984 / <=197k 8142 / <=258k 9178)
+    basalt#1: not reported by the engine: ignore_eos: not read by the server (serve/ has no such field): a reply ends at the model's end of turn, so predicted_n can be below reply_wanted
+    basalt#1: not reported by the engine: steps: no decode window count in the timings (tokens per window is the console's dl only, docs/running.md:53): tok/step and ms/step unknown
+    basalt#1: not reported by the engine: draft_sources: no per-source draft counts: draft_n and draft_n_accepted are the request's totals
+    basalt#1: not reported by the engine: decoded: the engine's own decode count (its rate's `decoded`, serve/service.py:2105, 2110-2111) is not in the timings or usage: decode tok/s here is predicted_n (the client's `generated`, :2109) over predicted_ms
+    basalt#1: thinking asked off; top-level reasoning_effort not sent; server caps {'supports_reasoning_effort': True, 'reasoning_effort_levels': None}; the server maps it: chat_template_kwargs.enable_thinking false is reasoning_effort none; reasoning share unknown: the stream did not separate reasoning from content
+    after nothing of this run: 1 run(s), warm decode 321.0 tok/s (spread 321.0-321.0)
+RESULT: OK

@@ -1,0 +1,1 @@
+LD_LIBRARY_PATH=<local> <local> -m <models>/Inkling-2-Mini-NVFP4.gguf -ngl 99 -c 262144 -np 1 -fa on -ctk q8_0 -ctv q8_0 --temp 0 --cache-ram 0 -lm dio -fit off --no-warmup --log-verbosity 3
