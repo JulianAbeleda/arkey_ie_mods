@@ -57,10 +57,10 @@ same way. Per-mod gains on b12521 and b12681 are in their `mods.json`.
 
 | | stock | with mods | |
 |---|---|---|---|
-| whole chat | 485 s | 166 s | **2.92x faster** |
-| writing speed | 77 tok/s | 226 tok/s | 2.93x |
-| reading each new message | 2.61 s | 0.83 s | 3.14x |
-| wait before the first word | 2.71 s | 0.94 s | 2.9x |
+| whole session (wall time) | 485 s | 166 s | **2.92x faster** |
+| decode | 77 tok/s | 226 tok/s | 2.93x |
+| prefill per turn | 2.61 s | 0.83 s | 3.14x |
+| time to first token per turn | 2.71 s | 0.94 s | 2.9x |
 
 Same answers: the patches give identical output. The recommended flags change rounding slightly, so we also checked
 quality on MMLU-Pro and LiveCodeBench: no loss against stock.
