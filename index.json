@@ -1218,9 +1218,7 @@
    ],
    "depends_on": {
     "apply": [],
-    "run": [
-     "kpool-pad-pow2"
-    ]
+    "run": []
    },
    "rule_exceptions": [
     "check"

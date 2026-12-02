@@ -160,6 +160,30 @@ def head_json(rel):
     return json.loads(p.stdout) if p.returncode == 0 else None
 
 
+def patches_at(folder, rels, commit):
+    """The patch files `rels` (relative to `folder`) as committed at `commit`, copied into a new temp dir (the caller
+    removes it). A tested tree built from an earlier commit's patches names that commit in its `at` field; the
+    check compares the tree with those patches, not with the current ones. Returns (dir, None) or (None, error)."""
+    if not GIT:
+        return None, "no git repo to read them from (--git)"
+    if len({os.path.basename(r) for r in rels}) != len(rels):
+        return None, "two patches share a file name"
+    out = tempfile.mkdtemp()
+    try:
+        for r in rels:
+            rel = os.path.relpath(os.path.join(os.path.abspath(folder), r), ROOT).replace(os.sep, "/")
+            p = run(["git", "show", f"{commit}:{rel}"], GIT)
+            if p.returncode != 0:
+                shutil.rmtree(out)
+                return None, f"{rel} not readable at {commit}"
+            with open(os.path.join(out, os.path.basename(r)), "w", newline="") as fh:
+                fh.write(p.stdout)
+    except BaseException:
+        shutil.rmtree(out, ignore_errors=True)
+        raise
+    return out, None
+
+
 class GitApply:
     """applier 'git_apply': patches against a source tree."""
 
@@ -677,13 +701,25 @@ def check_folder(folder, engine_row, reg, lint, ledger, strict):
         if not tree or not os.path.exists(tree):
             say("SKIP", f"tree    {t['id']} ({t['path']}): not on this machine (local.json roots)")
             continue
-        patches = [os.path.join(folder, p) for p in t["apply"]]
-        files = sorted({f for p in patches for f in parse(p)[0]})
-        tmp = APPLIERS[kind](checkout, files).fresh()
-        res = [(p, ap.apply(tmp, p)) for p in patches]
-        badp = [os.path.basename(p) for p, (ok, _) in res if not ok]
-        diff = [f for f in files if not same(os.path.join(tmp, f), os.path.join(tree, f))]
-        shutil.rmtree(tmp)
+        held = None
+        if t.get("at"):
+            held, err = patches_at(folder, t["apply"], t["at"])
+            if err:
+                say("FAIL", f"tree    {t['id']}: patches at {t['at']}: {err}")
+                continue
+            patches = [os.path.join(held, os.path.basename(p)) for p in t["apply"]]
+        else:
+            patches = [os.path.join(folder, p) for p in t["apply"]]
+        try:
+            files = sorted({f for p in patches for f in parse(p)[0]})
+            tmp = APPLIERS[kind](checkout, files).fresh()
+            res = [(p, ap.apply(tmp, p)) for p in patches]
+            badp = [os.path.basename(p) for p, (ok, _) in res if not ok]
+            diff = [f for f in files if not same(os.path.join(tmp, f), os.path.join(tree, f))]
+            shutil.rmtree(tmp)
+        finally:
+            if held:
+                shutil.rmtree(held, ignore_errors=True)
         tracked = tracked if tracked is not None else B.tracked(spec["base"], checkout)
         known = set(tracked) | set(files)
         other = [f for f in tracked if f not in files and not same(os.path.join(checkout, f), os.path.join(tree, f))]
@@ -702,7 +738,7 @@ def check_folder(folder, engine_row, reg, lint, ledger, strict):
         elif diff:
             say("FAIL", f"tree    {t['id']}: {len(diff)} of {len(files)} files differ: {', '.join(diff)}")
         elif not other and not extra:
-            say("ok", f"tree    {t['id']}: byte-equal on the {len(files)} touched files ({t['contains']}); the other {len(tracked) - len(set(files) & set(tracked))} base files equal; no extra files")
+            say("ok", f"tree    {t['id']}: byte-equal on the {len(files)} touched files" + (f" of the patches at {t['at']}" if t.get("at") else "") + f" ({t['contains']}); the other {len(tracked) - len(set(files) & set(tracked))} base files equal; no extra files")
 
 
 # 10 stack: the health of the whole series, not one patch. A cap per metric in stack_budget.json beside mods.json.
@@ -1350,6 +1386,36 @@ def check_exports(reg, write):
             say("ok", f"fresh   {rel}")
 
 
+def pack_raw(folder):
+    """Fold benchmarks/<name>/raw/ (plain-text run outputs, commands, arm files) into benchmarks/<name>/runs.json,
+    schema arkey_ie_mods.benchmark_raw.v1 with a "files" map {name: text}, and remove raw/. Refuses (returns an error
+    string) when the folder is not under benchmarks/, raw/ is missing or holds a subfolder or non-UTF-8 file, or
+    runs.json already exists: a raw record is written once."""
+    folder = os.path.abspath(folder)
+    if os.path.dirname(folder) != os.path.join(ROOT, "benchmarks"):
+        return f"{folder} is not a benchmarks/<name> folder"
+    raw, out = os.path.join(folder, "raw"), os.path.join(folder, "runs.json")
+    if not os.path.isdir(raw):
+        return f"{os.path.relpath(raw, ROOT)} does not exist"
+    if os.path.exists(out):
+        return f"{os.path.relpath(out, ROOT)} already exists"
+    files = {}
+    for f in sorted(os.listdir(raw)):
+        path = os.path.join(raw, f)
+        if not os.path.isfile(path):
+            return f"{os.path.relpath(path, ROOT)} is not a file"
+        try:
+            files[f] = open(path, encoding="utf-8", newline="").read()
+        except UnicodeDecodeError:
+            return f"{os.path.relpath(path, ROOT)} is not UTF-8 text"
+    with open(out + ".tmp", "w") as fh:
+        json.dump({"schema": "arkey_ie_mods.benchmark_raw.v1", "files": files}, fh, indent=1)
+        fh.write("\n")
+    os.replace(out + ".tmp", out)
+    shutil.rmtree(raw)
+    return None
+
+
 def main():
     global LOCAL, GIT
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
@@ -1358,7 +1424,12 @@ def main():
     ap.add_argument("--strict", action="store_true", help="any SKIP fails")
     ap.add_argument("--local", help="local config (default: $ARKEY_IE_MODS_LOCAL, else local.json at the repo root)")
     ap.add_argument("--git", help="the git repo whose HEAD the history checks compare against (default: this repo when it has .git)")
+    ap.add_argument("--pack-raw", metavar="BENCHMARK", help="fold benchmarks/<name>/raw/ into its runs.json and exit")
     a = ap.parse_args()
+    if a.pack_raw:
+        err = pack_raw(a.pack_raw)
+        print(f"FAIL  pack-raw  {err}" if err else f"ok    pack-raw  {os.path.relpath(os.path.abspath(a.pack_raw), ROOT)}/runs.json")
+        return 1 if err else 0
     lp = a.local or os.environ.get("ARKEY_IE_MODS_LOCAL") or os.path.join(ROOT, "local.json")
     LOCAL = json.load(open(os.path.expanduser(lp))) if os.path.exists(os.path.expanduser(lp)) else {}
     GIT = a.git or (ROOT if os.path.exists(os.path.join(ROOT, ".git")) else None)

@@ -1,13 +1,13 @@
-# Inkling 2 Mini: llama.cpp with Basalt's decode kernels on GGUF vs Basalt 0.6.0
+# Inkling 2 Mini: llama.cpp with our decode kernels on GGUF vs Basalt 0.6.0
 
 Measured 2026-11-30 to 2026-12-01 on the home RTX 5090 ([../../README.md#test-machine](../../README.md#test-machine)),
-GPU capped at 400 W. Question: does Basalt's speed need the `.basalt` file format?
+GPU capped at 400 W. Question: does this decode speed need the `.basalt` file format?
 
 ## What ran
 
-- **llama.cpp side:** a local llama.cpp build with Basalt v0.6.0's Inkling 2 Mini decode kernels translated into it as
+- **llama.cpp side:** a local llama.cpp build with our Inkling 2 Mini decode kernels added as
   ggml ops (one switch per kernel). Prefill keeps llama.cpp's own graph. Model is a GGUF:
-  `Inkling-2-Mini-NVFP4-DQ8-HQ8-E8.gguf`, drafter `Inkling-2-Mini-DFlash2-Draft-Q8_0.gguf`. Arm flags: `raw/arms.txt`.
+  `Inkling-2-Mini-NVFP4-DQ8-HQ8-E8.gguf`, drafter `Inkling-2-Mini-DFlash2-Draft-Q8_0.gguf`. Arm flags: `arms.txt` in `runs.json`.
 - **Basalt side:** the Basalt v0.6.0 release binary, `basalt serve ... --max-context 262144 --kv fp8`, on a locally
   converted pack `Inkling-2-Mini-NVFP4-MX8-dflash2.basalt`.
 - **Driver:** BoltBeam `session-ab`, one 73-turn coding-agent session growing to 258k tokens, recorded history,
@@ -17,7 +17,7 @@ GPU capped at 400 W. Question: does Basalt's speed need the `.basalt` file forma
 
 Headline: P7, arm BESTAB4, the frozen best setup (1 run).
 
-| | llama.cpp + Basalt kernels, P7 | Basalt 0.6.0, B1 |
+| | llama.cpp + our kernels, P7 | Basalt 0.6.0, B1 |
 |---|---|---|
 | decode | 319.6 tok/s | 320.9 tok/s |
 | tok/step, ms/step | 3.568, 11.165 | 3.243, 10.106 |
@@ -48,10 +48,10 @@ first token cost a few tok/s of decode.
 - Basalt does not honour `ignore_eos`, so replies end at the model's end of turn and token counts per depth band differ.
   Decode is compared as a rate.
 - Replies that loop: Basalt 29 of 72 warm turns, llama.cpp 18 to 22. Loops are easier to draft, so this favours Basalt.
-- The session is built from private transcripts and is not published. The translated kernel build is local and not in
-  this repo.
+- The session is built from private transcripts and is not published. Our kernel build is local and not in
+  this repo yet.
 
 ## Files
 
-`raw/`: the `session-ab` summary of each run (`basalt-B1.txt`, `llama-P4.txt` to `llama-P7.txt`), the
+`runs.json` (`files` map): the `session-ab` summary of each run (`basalt-B1.txt`, `llama-P4.txt` to `llama-P7.txt`), the
 commands, arm definitions and server line, with local paths replaced by `<placeholders>`.

@@ -729,9 +729,7 @@
    "marker": "LLAMA_KV_PAD_POW2",
    "depends_on": {
     "apply": [],
-    "run": [
-     "kpool-pad-pow2"
-    ]
+    "run": []
    },
    "output": {
     "label": "identical",
@@ -2659,7 +2657,8 @@
   {
    "id": "modules-hook-r5",
    "path": "storage-tmp/hook-r5/tree",
-   "what": "base + the 6 module patches at this commit (graph-rebase/tree = 617b227's modules, ext-kernels.cpp replaced; the GPU runs of boltbeam-runs/hook-r5-20261121 ab128f / ab256g3 / ab256ns / time256 used this tree with f35a44d's cpy.cu, the only other difference: graph-cpy-kernel, off by default). Built (llama-server, CUDA sm_120, Release, storage-tmp/hook-r5/build.sh + job_*.sh) and run on the GPU: boltbeam-runs/hook-r5-20261121 (ident617)",
+   "at": "f7a83c46317d702747248fa9d891d2dd395f408e",
+   "what": "base + the 6 module patches at commit f7a83c4 (`at`; later commits added off-by-default rows and did not rebuild this tree) (graph-rebase/tree = 617b227's modules, ext-kernels.cpp replaced; the GPU runs of boltbeam-runs/hook-r5-20261121 ab128f / ab256g3 / ab256ns / time256 used this tree with f35a44d's cpy.cu, the only other difference: graph-cpy-kernel, off by default). Built (llama-server, CUDA sm_120, Release, storage-tmp/hook-r5/build.sh + job_*.sh) and run on the GPU: boltbeam-runs/hook-r5-20261121 (ident617)",
    "contains": "the 6 modules on the base (master 617b227's) with the kernels module's launch sequences (R5)",
    "apply": [
     "patches/kv.patch",

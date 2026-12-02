@@ -30,7 +30,7 @@ missing (DETAILS.md, Stack budget).
 
 Optional lists: `parked` (rows like mods, not in the series), `archived` (decommissioned or rejected: name, kind,
 switch, written_on, why, evidence, date, files, lines, sha256; files in `archive/`; also in `archive-ledger.json`),
-`tools` (path, sha256, needs, what), `tested_trees` [{id, path, what, contains, apply}] or `tested_trees_none {why}`,
+`tools` (path, sha256, needs, what), `tested_trees` [{id, path, what, contains, apply, at?}] (`at`: the commit whose patches built the tree, when later commits changed them) or `tested_trees_none {why}`,
 `verified` (entries that record a measured build), `also_applies_to` [{version, how}] (checked by applying).
 
 Paths: `tested_trees.path` and evidence runs are references `<root>/rest`; `local.json` maps roots and base

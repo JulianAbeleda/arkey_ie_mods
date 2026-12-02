@@ -648,3 +648,67 @@ class HookEnvTest(unittest.TestCase):
             env = {"GIT_DIR": os.path.join(mine, ".git"), "GIT_INDEX_FILE": os.path.join(mine, ".git", "index")}
             with mock.patch.dict(os.environ, env):
                 self.assertEqual(c.run(["git", "ls-files"], other).stdout.split(), ["base.c"])
+
+
+class PackRaw(unittest.TestCase):
+    def setUp(self):
+        self.root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.root)
+        self.old, c.ROOT = c.ROOT, self.root
+        self.addCleanup(setattr, c, "ROOT", self.old)
+        self.b = os.path.join(self.root, "benchmarks", "x")
+        os.makedirs(os.path.join(self.b, "raw"))
+        open(os.path.join(self.b, "README.md"), "w").write("# x\n")
+        open(os.path.join(self.b, "raw", "a.txt"), "w").write("decode 1.0 tok/s\n")
+
+    def test_packs_and_layout_passes(self):
+        self.assertIsNone(c.pack_raw(self.b))
+        d = json.load(open(os.path.join(self.b, "runs.json")))
+        self.assertEqual(d, {"schema": "arkey_ie_mods.benchmark_raw.v1", "files": {"a.txt": "decode 1.0 tok/s\n"}})
+        self.assertFalse(os.path.exists(os.path.join(self.b, "raw")))
+        bad = []
+        c.benchmark_files(bad)
+        self.assertEqual(bad, [])
+
+    def test_refuses_existing_runs_json(self):
+        open(os.path.join(self.b, "runs.json"), "w").write("{}")
+        self.assertIn("already exists", c.pack_raw(self.b))
+        self.assertTrue(os.path.isdir(os.path.join(self.b, "raw")))
+
+    def test_refuses_binary_and_subfolder(self):
+        open(os.path.join(self.b, "raw", "b.bin"), "wb").write(b"\xff\xfe")
+        self.assertIn("not UTF-8", c.pack_raw(self.b))
+        os.remove(os.path.join(self.b, "raw", "b.bin"))
+        os.makedirs(os.path.join(self.b, "raw", "sub"))
+        self.assertIn("not a file", c.pack_raw(self.b))
+        self.assertFalse(os.path.exists(os.path.join(self.b, "runs.json")))
+
+    def test_refuses_outside_benchmarks(self):
+        self.assertIn("not a benchmarks/<name> folder", c.pack_raw(self.root))
+
+
+class PatchesAt(unittest.TestCase):
+    def test_reads_committed_patch_and_refuses_unknown_commit(self):
+        import subprocess
+        repo = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, repo)
+        g = lambda *a: subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *a], cwd=repo, check=True,
+                                      capture_output=True, text=True).stdout.strip()
+        g("init", "-q")
+        os.makedirs(os.path.join(repo, "v", "patches"))
+        path = os.path.join(repo, "v", "patches", "a.patch")
+        open(path, "w").write("old\n")
+        g("add", "-A"); g("commit", "-qm", "1")
+        first = g("rev-parse", "HEAD")
+        open(path, "w").write("new\n")
+        g("commit", "-qam", "2")
+        old, c.GIT, oldroot, c.ROOT = c.GIT, repo, c.ROOT, repo
+        self.addCleanup(setattr, c, "GIT", old)
+        self.addCleanup(setattr, c, "ROOT", oldroot)
+        d, err = c.patches_at(os.path.join(repo, "v"), ["patches/a.patch"], first)
+        self.addCleanup(shutil.rmtree, d)
+        self.assertIsNone(err)
+        self.assertEqual(open(os.path.join(d, "a.patch")).read(), "old\n")
+        d2, err = c.patches_at(os.path.join(repo, "v"), ["patches/a.patch"], "0" * 40)
+        self.assertIsNone(d2)
+        self.assertIn("not readable", err)

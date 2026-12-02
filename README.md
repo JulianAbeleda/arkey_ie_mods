@@ -76,14 +76,18 @@ Also measured on 1.0.0: every expert on the GPU with a draft that keeps only its
 Full method, every run and how to reproduce:
 [benchmarks/llama.cpp-1.0.0-0.3.26](benchmarks/llama.cpp-1.0.0-0.3.26/README.md).
 
+Latest Flash-Next, on llama.cpp b12681 with mods, 256k context, 57-turn coding session, 450 W, 1 pair (2026-11-25):
+decode 247.9 tok/s with the exact mods (build at mods `7aa3ad8`), 261.1 tok/s with `draft-vocab-subset` added
+(+5.3%, replies identical 57/57 between the two).
+
 kv-stream against Strata at 256k on a rented RTX 5090, one run each in two separate jobs (untimed box, ~5% drift between jobs): [benchmarks/llama.cpp-1.0.0-kv-stream-vs-strata-256k](benchmarks/llama.cpp-1.0.0-kv-stream-vs-strata-256k/README.md).
 
 Inkling 2 Mini on stock, unmodified llama.cpp 8e23278c7 (no mods), no draft against a DFlash2 draft head, 2 runs each:
 [benchmarks/inkling-2-mini-stock-llama.cpp-8e23278c7](benchmarks/inkling-2-mini-stock-llama.cpp-8e23278c7/README.md).
 
-Inkling 2 Mini, llama.cpp with Basalt 0.6.0's decode kernels on GGUF against Basalt 0.6.0, 73-turn session to 258k,
+Inkling 2 Mini, llama.cpp with our decode kernels on GGUF against Basalt 0.6.0, 73-turn session to 258k,
 1 run each: decode 319.6 against 320.9 tok/s, time to first token 1.4 s against 0.5 s. The kernel build is local and
-not in this repo:
+not in this repo yet:
 [benchmarks/inkling-2-mini-basalt-0.6.0-parity](benchmarks/inkling-2-mini-basalt-0.6.0-parity/README.md).
 
 ### Test machine
