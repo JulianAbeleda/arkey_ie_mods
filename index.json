@@ -670,7 +670,7 @@
    "knobs": [
     "GGML_CUDA_GRAPH_VARIANTS"
    ],
-   "output": "untested",
+   "output": "identical",
    "patch": "engines/llama.cpp/8e23278c7/patches/kernels.patch",
    "sha256": "a8d62a54d1cf3b41795aec91c1a2ee0afcb4faac8a2c6e62e9216e0bac310cee",
    "lines": {
@@ -722,7 +722,7 @@
    "knobs": [
     "GGML_CUDA_GRAPH_ASYNC_INST"
    ],
-   "output": "untested",
+   "output": "identical",
    "patch": "engines/llama.cpp/8e23278c7/patches/kernels.patch",
    "sha256": "a8d62a54d1cf3b41795aec91c1a2ee0afcb4faac8a2c6e62e9216e0bac310cee",
    "lines": {
@@ -772,7 +772,7 @@
    "check_needs": [],
    "marker": "ggml_backend_cuda_pack_scatter",
    "knobs": [],
-   "output": "untested",
+   "output": "identical",
    "patch": "engines/llama.cpp/8e23278c7/patches/kernels.patch",
    "sha256": "a8d62a54d1cf3b41795aec91c1a2ee0afcb4faac8a2c6e62e9216e0bac310cee",
    "lines": {
@@ -995,7 +995,7 @@
    "knobs": [
     "LLAMA_OUTPUT_RESERVE_ROWS"
    ],
-   "output": "untested",
+   "output": "identical",
    "patch": "engines/llama.cpp/8e23278c7/patches/host.patch",
    "sha256": "cd5937197ee6bc1bfd12fd89fba6c08b93dce6b97844e9b41e7018536a4beeb5",
    "lines": {
@@ -1053,7 +1053,7 @@
    "knobs": [
     "LLAMA_CKPT_LAST"
    ],
-   "output": "untested",
+   "output": "identical",
    "patch": "engines/llama.cpp/8e23278c7/patches/host.patch",
    "sha256": "cd5937197ee6bc1bfd12fd89fba6c08b93dce6b97844e9b41e7018536a4beeb5",
    "lines": {
@@ -1109,7 +1109,7 @@
    "knobs": [
     "GGML_SCHED_ASYNC_INPUTS"
    ],
-   "output": "untested",
+   "output": "identical",
    "patch": "engines/llama.cpp/8e23278c7/patches/host.patch",
    "sha256": "cd5937197ee6bc1bfd12fd89fba6c08b93dce6b97844e9b41e7018536a4beeb5",
    "lines": {
@@ -1166,7 +1166,7 @@
    "knobs": [
     "GGML_SCHED_PACK_INPUTS"
    ],
-   "output": "untested",
+   "output": "identical",
    "patch": "engines/llama.cpp/8e23278c7/patches/host.patch",
    "sha256": "cd5937197ee6bc1bfd12fd89fba6c08b93dce6b97844e9b41e7018536a4beeb5",
    "lines": {
@@ -1436,7 +1436,7 @@
     "LLAMA_GRAPH_CACHE",
     "LLAMA_GRAPH_CACHE_ROWS"
    ],
-   "output": "untested",
+   "output": "identical",
    "patch": "engines/llama.cpp/8e23278c7/patches/state.patch",
    "sha256": "2f9b9bf1fab119ac75c5c319adca778ef3cf0e5421cd17024528872f3a4d3e28",
    "lines": {
@@ -1490,7 +1490,7 @@
    "knobs": [
     "LLAMA_KV_PAD_POW2"
    ],
-   "output": "untested",
+   "output": "identical",
    "patch": "engines/llama.cpp/8e23278c7/patches/kv.patch",
    "sha256": "52e78122d9120b76bcd8a9a500ef4ad928f9320c0bbdfd540e4ae73e9520c49b",
    "lines": {

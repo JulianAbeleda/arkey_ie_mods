@@ -12,7 +12,7 @@ On a 128k-token coding chat, the first 13 together made llama.cpp **2.92x faster
 |---|---|---|---|
 | llama.cpp | b12681 | 41 | yes (tested tree) |
 | llama.cpp | b12521 | 34 | yes (tested tree) |
-| llama.cpp | 8e23278c7 | 7, all untested | yes (tested tree) |
+| llama.cpp | 8e23278c7 | 18: 9 identical, 9 untested | yes (tested tree) |
 | llama.cpp | 7592b61d3 | 6 | no: the measured trees are gone |
 | vLLM | 0.31.0 | 2 | no: measured on a ROCm build, not this one |
 

@@ -411,10 +411,15 @@
     "run": []
    },
    "output": {
-    "label": "untested",
+    "label": "identical",
     "evidence": {
-     "run": "boltbeam-runs/absorb-20261204",
-     "numbers": "Built (H-01, build absorb-h-20261204), not run: count-only identity (switches unset vs the shipped series, each switch on vs off, check modes on) queued as H-02 (public-lcb24, 6 turns) and H-03 (256k session turns 60-62) in the run folder; no timing"
+     "run": "boltbeam-runs/absorb-20261204/H-02-identity-lcb24",
+     "numbers": "session-ab --count-only, public-lcb24 6 turns, 262,144 context, Inkling 2 Mini NVFP4 with the DFlash2 draft + ngram-mod + -bs, build absorb-h-20261204 (mods 90b4490, tested tree absorb-h-host-pieces): replies identical to BASE_OFF (the shipped kernels + host + attn series, switches unset) 6/6 turns for H_OFF (every new switch unset) and for each arm: H_VARIANTS (GGML_CUDA_GRAPH_VARIANTS=16 with GGML_CUDA_GRAPH_VARIANTS_CHECK=1, 0 aborts) 6/6, H_ALL (every H-02 switch on with every check mode) 6/6; H-05 H2_FIXED (every H piece on: output-reserve, ckpt-last, graph-variants, graph-async-inst, graph-cache, sched-async-inputs, sched-pack-inputs, kv-pad-pow2) 6/6; RESULT OK. Not timed",
+     "match": {
+      "what": "replies per turn, H_VARIANTS vs BASE_OFF (session-ab count-only, public-lcb24)",
+      "equal": 6,
+      "of": 6
+     }
     }
    },
    "exercised_by": "every CUDA graph compute whose node properties differ from the previous call's: speculative verify windows of different row counts, a drafter's alternating passes",
@@ -448,10 +453,15 @@
     ]
    },
    "output": {
-    "label": "untested",
+    "label": "identical",
     "evidence": {
-     "run": "boltbeam-runs/absorb-20261204",
-     "numbers": "Built (H-01, build absorb-h-20261204), not run: count-only identity (switches unset vs the shipped series, each switch on vs off, check modes on) queued as H-02 (public-lcb24, 6 turns) and H-03 (256k session turns 60-62) in the run folder; no timing"
+     "run": "boltbeam-runs/absorb-20261204/H-02-identity-lcb24",
+     "numbers": "session-ab --count-only, public-lcb24 6 turns, 262,144 context, Inkling 2 Mini NVFP4 with the DFlash2 draft + ngram-mod + -bs, build absorb-h-20261204 (mods 90b4490, tested tree absorb-h-host-pieces): replies identical to BASE_OFF (the shipped kernels + host + attn series, switches unset) 6/6 turns for H_OFF (every new switch unset) and for each arm: H_ASYNC (GGML_CUDA_GRAPH_VARIANTS=16 GGML_CUDA_GRAPH_ASYNC_INST=1) 6/6, H_ALL (every H-02 switch on with every check mode) 6/6; H-05 H2_FIXED (every H piece on: output-reserve, ckpt-last, graph-variants, graph-async-inst, graph-cache, sched-async-inputs, sched-pack-inputs, kv-pad-pow2) 6/6; RESULT OK. Not timed",
+     "match": {
+      "what": "replies per turn, H_ASYNC vs BASE_OFF (session-ab count-only, public-lcb24)",
+      "equal": 6,
+      "of": 6
+     }
     }
    },
    "exercised_by": "the first capture of each graph-variants set (needs GGML_CUDA_GRAPH_VARIANTS)",
@@ -484,10 +494,15 @@
     "run": []
    },
    "output": {
-    "label": "untested",
+    "label": "identical",
     "evidence": {
-     "run": "boltbeam-runs/absorb-20261204",
-     "numbers": "Ported from b12681 (rewritten onto this base's copy path); built clean in storage-tmp/absorb-20261204/H (build4.log), not run on this base: count-only identity with the check mode on queued (H-05 in the run folder); no timing"
+     "run": "boltbeam-runs/absorb-20261204/H-05-identity-lcb24",
+     "numbers": "session-ab --count-only, public-lcb24 6 turns, 262,144 context, Inkling 2 Mini NVFP4 with the DFlash2 draft + ngram-mod + -bs, build absorb-h2-20261204 (mods a331c0b, tested tree absorb-h2-fixed-pieces): replies identical to BASE_OFF 6/6 turns for H2_OFF (every switch unset) and for each arm: H2_PACK (sched-pack-inputs, the proc's only caller, with the async-inputs check mode: 40,000 copies read back, 0 differ) 6/6, H2_FIXED (every H piece on: output-reserve, ckpt-last, graph-variants, graph-async-inst, graph-cache, sched-async-inputs, sched-pack-inputs, kv-pad-pow2) 6/6; RESULT OK. Not timed",
+     "match": {
+      "what": "replies per turn, H2_PACK vs BASE_OFF (session-ab count-only, public-lcb24)",
+      "equal": 6,
+      "of": 6
+     }
     }
    },
    "exercised_by": "called by sched-pack-inputs only (ggml_backend_cuda_pack_scatter through the registry's proc address)",
@@ -640,10 +655,15 @@
     "run": []
    },
    "output": {
-    "label": "untested",
+    "label": "identical",
     "evidence": {
-     "run": "boltbeam-runs/absorb-20261204",
-     "numbers": "Built (H-01, build absorb-h-20261204), not run: count-only identity (switches unset vs the shipped series, each switch on vs off, check modes on) queued as H-02 (public-lcb24, 6 turns) and H-03 (256k session turns 60-62) in the run folder; no timing"
+     "run": "boltbeam-runs/absorb-20261204/H-02-identity-lcb24",
+     "numbers": "session-ab --count-only, public-lcb24 6 turns, 262,144 context, Inkling 2 Mini NVFP4 with the DFlash2 draft + ngram-mod + -bs, build absorb-h-20261204 (mods 90b4490, tested tree absorb-h-host-pieces): replies identical to BASE_OFF (the shipped kernels + host + attn series, switches unset) 6/6 turns for H_OFF (every new switch unset) and for each arm: H_RESERVE (LLAMA_OUTPUT_RESERVE_ROWS=16) 6/6, H_ALL (every H-02 switch on with every check mode) 6/6; RESULT OK. H_RESERVE's log: the output buffer allocated once a context and grew twice (one context at load, one 65-row batch), none for a verify window. Not timed",
+     "match": {
+      "what": "replies per turn, H_RESERVE vs BASE_OFF (session-ab count-only, public-lcb24)",
+      "equal": 6,
+      "of": 6
+     }
     }
    },
    "exercised_by": "llama_context::output_reserve on every context: the first allocation and any growth of the host output buffer (logits, embeddings, backend-sampling outputs)",
@@ -684,10 +704,15 @@
     "run": []
    },
    "output": {
-    "label": "untested",
+    "label": "identical",
     "evidence": {
-     "run": "boltbeam-runs/absorb-20261204",
-     "numbers": "Built (H-01, build absorb-h-20261204), not run: count-only identity (switches unset vs the shipped series, each switch on vs off, check modes on) queued as H-02 (public-lcb24, 6 turns) and H-03 (256k session turns 60-62) in the run folder; no timing"
+     "run": "boltbeam-runs/absorb-20261204/H-02-identity-lcb24",
+     "numbers": "session-ab --count-only, public-lcb24 6 turns, 262,144 context, Inkling 2 Mini NVFP4 with the DFlash2 draft + ngram-mod + -bs, build absorb-h-20261204 (mods 90b4490, tested tree absorb-h-host-pieces): replies identical to BASE_OFF (the shipped kernels + host + attn series, switches unset) 6/6 turns for H_OFF (every new switch unset) and for each arm: H_CKPT (LLAMA_CKPT_LAST=1 with LLAMA_CKPT_LAST_CHECK=1: 8 checkpoints byte-equal to the stock copy, 0 aborts) 6/6, H_ALL (every H-02 switch on with every check mode) 6/6; RESULT OK. Not timed",
+     "match": {
+      "what": "replies per turn, H_CKPT vs BASE_OFF (session-ab count-only, public-lcb24)",
+      "equal": 6,
+      "of": 6
+     }
     }
    },
    "exercised_by": "llama-server prompt processing with context checkpoints (models whose memory cannot be rolled back: recurrent, hybrid, SWA)",
@@ -725,10 +750,15 @@
     "run": []
    },
    "output": {
-    "label": "untested",
+    "label": "identical",
     "evidence": {
-     "run": "boltbeam-runs/absorb-20261204",
-     "numbers": "Ported from b12681 (rewritten onto this base's copy path); built clean in storage-tmp/absorb-20261204/H (build4.log), not run on this base: count-only identity with the check mode on queued (H-05 in the run folder); no timing"
+     "run": "boltbeam-runs/absorb-20261204/H-05-identity-lcb24",
+     "numbers": "session-ab --count-only, public-lcb24 6 turns, 262,144 context, Inkling 2 Mini NVFP4 with the DFlash2 draft + ngram-mod + -bs, build absorb-h2-20261204 (mods a331c0b, tested tree absorb-h2-fixed-pieces): replies identical to BASE_OFF 6/6 turns for H2_OFF (every switch unset) and for each arm: H2_INPUTS (GGML_SCHED_ASYNC_INPUTS=1 with GGML_SCHED_ASYNC_INPUTS_CHECK=1: 40,000 copies read back, 0 differ) 6/6, H2_FIXED (every H piece on: output-reserve, ckpt-last, graph-variants, graph-async-inst, graph-cache, sched-async-inputs, sched-pack-inputs, kv-pad-pow2) 6/6; RESULT OK. Not timed",
+     "match": {
+      "what": "replies per turn, H2_INPUTS vs BASE_OFF (session-ab count-only, public-lcb24)",
+      "equal": 6,
+      "of": 6
+     }
     }
    },
    "exercised_by": "every graph compute whose split inputs come from host buffers of a CPU backend into device buffers, one backend copy (n_copies 1) with set_tensor_async: measured on llama's per-ubatch inputs (tokens, positions, masks, out ids, index lists, draft inputs)",
@@ -770,10 +800,15 @@
     ]
    },
    "output": {
-    "label": "untested",
+    "label": "identical",
     "evidence": {
-     "run": "boltbeam-runs/absorb-20261204",
-     "numbers": "Ported from b12681 (rewritten onto this base's copy path); built clean in storage-tmp/absorb-20261204/H (build4.log), not run on this base: count-only identity with the check mode on queued (H-05 in the run folder); no timing"
+     "run": "boltbeam-runs/absorb-20261204/H-05-identity-lcb24",
+     "numbers": "session-ab --count-only, public-lcb24 6 turns, 262,144 context, Inkling 2 Mini NVFP4 with the DFlash2 draft + ngram-mod + -bs, build absorb-h2-20261204 (mods a331c0b, tested tree absorb-h2-fixed-pieces): replies identical to BASE_OFF 6/6 turns for H2_OFF (every switch unset) and for each arm: H2_PACK (with sched-async-inputs and its check mode: 40,000 copies read back, 0 differ) 6/6, H2_FIXED (every H piece on: output-reserve, ckpt-last, graph-variants, graph-async-inst, graph-cache, sched-async-inputs, sched-pack-inputs, kv-pad-pow2) 6/6; RESULT OK. Not timed",
+     "match": {
+      "what": "replies per turn, H2_PACK vs BASE_OFF (session-ab count-only, public-lcb24)",
+      "equal": 6,
+      "of": 6
+     }
     }
    },
    "exercised_by": "every split whose host inputs sched-async-inputs stages (13-15 per forward on the measured plan): one H2D copy of the packed ring range + one scatter launch instead of one cudaMemcpyAsync each",
@@ -802,7 +837,7 @@
     "label": "untested",
     "evidence": {
      "run": "boltbeam-runs/absorb-20261204",
-     "numbers": "Built clean in storage-tmp/absorb-20261204/H (build5.log); not run on a model yet"
+     "numbers": "H-05 (build absorb-h2-20261204) printed no line: it was debug-level, dropped below verbosity 5; mods 8b54c2a prints it at info level from -lv 4 and 5050861 prints the window's position as depth (BoltBeam review). The line on a model is H-07 (pending). Replies with it compiled in and -lv 4: H-05 H2_OFF identical to BASE_OFF 6/6"
     }
    },
    "exercised_by": "every speculative verify window of llama-server whose draft came from DFlash2 (the drafter that states a chance); BoltBeam session-ab --draft-health reads the line (data/engine_adapters.json draft_health: 'draft window: depth N accepted K conf c1,c2,...', depth = the tokens in context before the window)",
@@ -843,7 +878,7 @@
     "label": "untested",
     "evidence": {
      "run": "boltbeam-runs/absorb-20261204",
-     "numbers": "Built clean in storage-tmp/absorb-20261204/H (build5.log); not run on a model yet"
+     "numbers": "Ran in agent G's G-01c, G-02c, G-03c (lossy-gate forced --shape prefill --rows all, build absorb-h4-20261204, mods 8b54c2a, LLAMA_PROMPT_LOGPROBS_ROWS=512, 12,800 rows at top 256 of a 212,801-token prompt): RESULT OK in each. The first run (G-01b..03b, absorb-h3) aborted on the output-row limit, fixed in 8b54c2a. CPU check (a 0.6B model): all rows, the row range and top 256 returned, reply unchanged with the field off. Limited: top-k only, the prompt is processed again"
     }
    },
    "exercised_by": "a /completion request with prompt_logprobs = k (1..256), optionally prompt_logprobs_from = N and prompt_logprobs_to = M (default: the prompt's end): the rows that predict prompt tokens N..M-1 are output rows; the final response's prompt_logprobs is [{id, logprob, top: [[id, logprob], ...]}, ...] for tokens N..M-1 (with a leading null for token 0 when N = 0), for BoltBeam lossy-gate forced --shape prefill --rows all",
@@ -970,10 +1005,15 @@
     "run": []
    },
    "output": {
-    "label": "untested",
+    "label": "identical",
     "evidence": {
-     "run": "boltbeam-runs/absorb-20261204",
-     "numbers": "Built (H-01, build absorb-h-20261204), not run: count-only identity (switches unset vs the shipped series, each switch on vs off, check modes on) queued as H-02 (public-lcb24, 6 turns) and H-03 (256k session turns 60-62) in the run folder; no timing"
+     "run": "boltbeam-runs/absorb-20261204/H-02-identity-lcb24",
+     "numbers": "session-ab --count-only, public-lcb24 6 turns, 262,144 context, Inkling 2 Mini NVFP4 with the DFlash2 draft + ngram-mod + -bs, build absorb-h-20261204 (mods 90b4490, tested tree absorb-h-host-pieces): replies identical to BASE_OFF (the shipped kernels + host + attn series, switches unset) 6/6 turns for H_OFF (every new switch unset) and for each arm: H_CACHE (LLAMA_GRAPH_CACHE=8 with LLAMA_GRAPH_CACHE_CHECK=1, 0 aborts; target context: 27 builds, 5,851 reuses with a new allocation; drafter: 95 builds, 2,852 reuses of the allocated graph) 6/6, H_ALL (every H-02 switch on with every check mode) 6/6; H-05 H2_FIXED (every H piece on: output-reserve, ckpt-last, graph-variants, graph-async-inst, graph-cache, sched-async-inputs, sched-pack-inputs, kv-pad-pow2) 6/6; RESULT OK. Not timed",
+     "match": {
+      "what": "replies per turn, H_CACHE vs BASE_OFF (session-ab count-only, public-lcb24)",
+      "equal": 6,
+      "of": 6
+     }
     }
    },
    "exercised_by": "every context's decode of a one-sequence ubatch of 1..LLAMA_GRAPH_CACHE_ROWS (default 16) tokens: decode steps, speculative verify windows of different row counts, a drafter's inject and noise passes (which alternate, so stock rebuilds both every window)",
@@ -1005,10 +1045,15 @@
     "run": []
    },
    "output": {
-    "label": "untested",
+    "label": "identical",
     "evidence": {
-     "run": "boltbeam-runs/absorb-20261204",
-     "numbers": "Ported from b12681 (rewritten onto this base's copy path); built clean in storage-tmp/absorb-20261204/H (build4.log), not run on this base: count-only identity with the check mode on queued (H-05 in the run folder); no timing"
+     "run": "boltbeam-runs/absorb-20261204/H-05-identity-lcb24",
+     "numbers": "session-ab --count-only, public-lcb24 6 turns, 262,144 context, Inkling 2 Mini NVFP4 with the DFlash2 draft + ngram-mod + -bs, build absorb-h2-20261204 (mods a331c0b, tested tree absorb-h2-fixed-pieces): replies identical to BASE_OFF 6/6 turns for H2_OFF (every switch unset) and for each arm: H2_KVPAD (LLAMA_KV_PAD_POW2=1) 6/6, H2_FIXED (every H piece on: output-reserve, ckpt-last, graph-variants, graph-async-inst, graph-cache, sched-async-inputs, sched-pack-inputs, kv-pad-pow2) 6/6; RESULT OK; 6 turns of a short session (the padding differs from stock only past 32,768 used cells): no deep-context identity yet. Not timed",
+     "match": {
+      "what": "replies per turn, H2_KVPAD vs BASE_OFF (session-ab count-only, public-lcb24)",
+      "equal": 6,
+      "of": 6
+     }
     }
    },
    "exercised_by": "every ubatch of 1-16 tokens (decode, speculative verify windows up to 16 rows, drafts): n_kv and n_kv_rows pad to max(256, the largest power of 2 <= used cells / 64): 256 below 32k, 2,048 from 131k",
