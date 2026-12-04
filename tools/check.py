@@ -482,6 +482,30 @@ def present(engine_row, kind, name, text):
     return any(t.format(name=name) in text for t in tmpl)
 
 
+def fill_counts(folder):
+    """--write: a module row's (or a single-patch row's) files, lines and static.hunks_removing_stock_lines from its patch.
+    Budgets are not touched: a growth past the budget still needs budget_raised {from, to, why, date}."""
+    path = os.path.join(folder, "mods.json")
+    spec = json.load(open(path))
+    changed = []
+    for r in spec.get("modules", []) + [m for k in ("mods", "parked") for m in spec.get(k, []) if "module" not in m]:
+        if not r.get("patch") or not os.path.exists(os.path.join(folder, r["patch"])):
+            continue
+        files, a, rm, mod, _, _ = parse(os.path.join(folder, r["patch"]))
+        files = sorted(set(files))
+        new = {"files": r.get("files") if sorted(r.get("files") or []) == files else files, "lines": {"added": a, "removed": rm},
+               "static": {**r.get("static", {}), "hunks_removing_stock_lines": mod}}
+        if any(r.get(k) != v for k, v in new.items()):
+            r.update(new)
+            changed.append(r["name"])
+    if changed:
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump(spec, fh, indent=1, ensure_ascii=False)
+            fh.write("\n")
+        say("ok", f"wrote   {os.path.relpath(path, ROOT)}: files, lines and stock-line hunks of {', '.join(changed)} from their patches")
+    return changed
+
+
 def check_folder(folder, engine_row, reg, lint, ledger, strict):
     rel = os.path.relpath(folder, ROOT)
     print(f"\n{rel}")
@@ -1420,7 +1444,7 @@ def main():
     global LOCAL, GIT
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("folder", nargs="*", help="engines/<engine>/<version> (default: all)")
-    ap.add_argument("--write", action="store_true", help="regenerate index.json and archive/README.md; append new archived rows to the ledger")
+    ap.add_argument("--write", action="store_true", help="regenerate index.json and archive/README.md; append new archived rows to the ledger; fill each patch row's files, lines and stock-line hunks from its patch")
     ap.add_argument("--strict", action="store_true", help="any SKIP fails")
     ap.add_argument("--local", help="local config (default: $ARKEY_IE_MODS_LOCAL, else local.json at the repo root)")
     ap.add_argument("--git", help="the git repo whose HEAD the history checks compare against (default: this repo when it has .git)")
@@ -1451,6 +1475,8 @@ def main():
             print(f"\n{os.path.relpath(f, ROOT)}")
             say("FAIL", f"engine '{engine}' has no row in engines.json")
             continue
+        if a.write:
+            fill_counts(f)
         check_folder(f, reg["engines"][engine], reg, lint, ledger["entries"], a.strict)
     check_ledger(ledger, a.write)
     check_exports(reg, a.write)

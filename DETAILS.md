@@ -326,6 +326,9 @@ newest commit whose schema it reads and whose `requires` it meets, and records w
 
 `python3 tools/check.py` (one folder: `python3 tools/check.py engines/llama.cpp/1.0.0`; `--strict`: any SKIP fails)
 
+`--write` also fills each patch row's `files`, `lines` and `static.hunks_removing_stock_lines` (a module row, or a row
+without a module) from its patch; it never touches a budget: a growth past it still needs `budget_raised`.
+
 It verifies, per engine folder:
 - the base is the recorded one (git commit, or pip version + RECORD hash) and the touched files are clean;
 - every patch applies in order; the series reverts to the base bytes;

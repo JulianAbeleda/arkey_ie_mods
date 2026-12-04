@@ -245,6 +245,40 @@ class Raises(Fixture):
         self.assertTrue(any("append-only against HEAD" in f for f in fails))
 
 
+class FillCounts(Fixture):
+    """--write fills a patch row's files, lines and stock-line hunks from the patch; budgets are left to budget_raised."""
+
+    def spec(self, modules=None, mods=None):
+        spec = {"engine": "eng", "version": "1.0", "modules": modules or [], "mods": mods or []}
+        write(os.path.join(self.folder, "mods.json"), json.dumps(spec))
+
+    def load(self):
+        return json.load(open(os.path.join(self.folder, "mods.json")))
+
+    def test_module_row_counts_come_from_its_patch(self):
+        write(os.path.join(self.folder, "patches", "m.patch"),
+              "--- a/src/f.c\n+++ b/src/f.c\n@@ -2,2 +2,3 @@\n line2\n-line3\n+X\n+Y\n"
+              "--- /dev/null\n+++ b/src/g.c\n@@ -0,0 +1 @@\n+Z\n")
+        self.spec(modules=[{"name": "m", "patch": "patches/m.patch", "files": [], "lines": {"added": 0, "removed": 0},
+                            "budget": {"added": 9, "removed": 9}, "static": {"hunks_removing_stock_lines": 0}}])
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(c.fill_counts(self.folder), ["m"])
+        m = self.load()["modules"][0]
+        self.assertEqual(m["files"], ["src/f.c", "src/g.c"])
+        self.assertEqual(m["lines"], {"added": 3, "removed": 1})
+        self.assertEqual(m["static"]["hunks_removing_stock_lines"], 1)
+        self.assertEqual(m["budget"], {"added": 9, "removed": 9})
+
+    def test_rows_of_a_module_and_correct_rows_are_left_alone(self):
+        good = row("a", "01-a.patch")
+        feature = {"name": "f", "module": "m"}
+        self.spec(mods=[good, feature])
+        before = open(os.path.join(self.folder, "mods.json")).read()
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(c.fill_counts(self.folder), [])
+        self.assertEqual(open(os.path.join(self.folder, "mods.json")).read(), before)
+
+
 class PerMod(Fixture):
     """rule 5: the per-mod budget (check 4) still runs beside the stack caps, through check_folder."""
 
