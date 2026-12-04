@@ -1,0 +1,67 @@
+diff --git a/src/llama-kv-cache.cpp b/src/llama-kv-cache.cpp
+index c0166d30b..9cb7dc491 100644
+--- a/src/llama-kv-cache.cpp
++++ b/src/llama-kv-cache.cpp
+@@ -1294,15 +1294,28 @@ uint32_t llama_kv_cache::get_stream(llama_seq_id seq_id) const {
+     return seq_to_stream[seq_id];
+ }
+ 
+-uint32_t llama_kv_cache::get_n_kv(const slot_info & sinfo) const {
++// kv module kv-pad-pow2: LLAMA_KV_PAD_POW2=1 pads n_kv of a ubatch of 1..16 tokens (decode, speculative verify, drafts) to
++// max(256, the largest power of 2 <= used cells / 64): at most 1/64 more masked cells, and the graph's shape (and so a cached
++// graph or a captured CUDA graph) changes every 2,048 cells at 131k instead of every 256. Off (unset or 0): stock 256
++static uint32_t llama_kv_pad_cells(uint32_t n_used, uint32_t n_tokens) {
++    static const bool on = [] { const char * e = getenv("LLAMA_KV_PAD_POW2"); return e != nullptr && atoi(e) != 0; }();
++    uint32_t pad = 256;
++    if (on && n_tokens >= 1 && n_tokens <= 16) {
++        while (pad*2 <= n_used/64) {
++            pad *= 2;
++        }
++    }
++    return pad;
++}
++
++uint32_t llama_kv_cache::get_n_kv(const slot_info & sinfo, uint32_t n_tokens) const {
+     uint32_t result = 0;
+ 
+     // pad the n_kv value so that the graph remains constant across batches and can be reused
+     // note: this also helps some backends with performance (f.ex https://github.com/ggml-org/llama.cpp/pull/16812#issuecomment-3455112220)
+-    const uint32_t n_pad = 256;
+-
+     for (uint32_t s = 0; s < sinfo.n_stream(); ++s) {
+         const auto & cells = v_cells[sinfo.strm[s]];
++        const uint32_t n_pad = llama_kv_pad_cells(cells.used_max_p1(), n_tokens);
+ 
+         result = std::max(std::min(cells.size(), std::max(n_pad, GGML_PAD(cells.used_max_p1(), n_pad))), result);
+     }
+@@ -1382,7 +1395,7 @@ uint32_t llama_kv_cache::get_n_kv_rows(const llama_ubatch & ubatch) const {
+ 
+     const auto & cells = v_cells[0];
+ 
+-    const uint32_t n_pad_cur = 256;
++    const uint32_t n_pad_cur = llama_kv_pad_cells(cells.used_max_p1(), ubatch.n_tokens);
+ 
+     uint32_t n_max = 0;
+ 
+@@ -3148,7 +3161,7 @@ bool llama_kv_cache_context::apply() {
+     }
+ 
+     kv->apply_ubatch(sinfos[i_cur], ubatches[i_cur]);
+-    n_kv      = kv->get_n_kv(sinfos[i_cur]);
++    n_kv      = kv->get_n_kv(sinfos[i_cur], ubatches[i_cur].n_tokens);
+     n_kv_rows = kv->get_n_kv_rows(ubatches[i_cur]);
+ 
+     return true;
+diff --git a/src/llama-kv-cache.h b/src/llama-kv-cache.h
+index acff46e19..956b45aa1 100644
+--- a/src/llama-kv-cache.h
++++ b/src/llama-kv-cache.h
+@@ -192,7 +192,7 @@ public:
+     // graph_build API
+     //
+ 
+-    uint32_t get_n_kv(const slot_info & sinfo) const;
++    uint32_t get_n_kv(const slot_info & sinfo, uint32_t n_tokens = 0) const;   // n_tokens: kv-pad-pow2 (kv module)
+ 
+     // attention over the cells of each sequence of the ubatch instead of the whole cache (see ggml_flash_attn_ext_rows)
+     // the ubatch splits into n_slices groups of tokens with one sequence each

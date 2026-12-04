@@ -157,6 +157,181 @@ index 949114f35..5d07266a5 100644
  // informs the speculative context that n_accepted tokens were accepted by the target model
  void common_speculative_accept(common_speculative * spec, llama_seq_id, uint16_t n_accepted);
  
+diff --git a/ggml/src/ggml-backend.cpp b/ggml/src/ggml-backend.cpp
+index 9a12391bb..c5b714710 100644
+--- a/ggml/src/ggml-backend.cpp
++++ b/ggml/src/ggml-backend.cpp
+@@ -1269,6 +1269,22 @@ struct ggml_backend_sched {
+     int n_prefetched;
+     int prefetch_split;     // the split that reads the prefetched inputs
+     int prefetch_backend_id; // the backend that copies them
++
++    // GGML_SCHED_ASYNC_INPUTS: host -> device split input copies staged in a pinned ring and queued on the split
++    // backend's stream (stream order replaces the host syncs); see ggml_backend_sched_stage_copy
++    int                   stage_mode; // 0 off, 1 on, 2 on + check
++    ggml_backend_t        stage_backend;
++    ggml_backend_buffer_t stage_buf;
++    ggml_backend_event_t  stage_events[4];
++    int    stage_chunk;
++    size_t stage_off;
++    size_t stage_checked, stage_differ;
++    // GGML_SCHED_PACK_INPUTS: a split's staged copies wait here and go as one packed copy + one scatter, see ggml_backend_sched_stage_flush
++    bool   stage_pack;
++    bool (*pack_fn)(ggml_backend_t, const void *, size_t, int, void * const *, const size_t *, const size_t *);
++    int    pack_n;
++    struct ggml_tensor * pack_t  [32];
++    size_t               pack_off[32];
+ };
+ 
+ #define hash_id(tensor) ggml_hash_find_or_insert(&sched->hash_set, tensor)
+@@ -2156,6 +2172,102 @@ static bool ggml_backend_sched_is_host_weight(const struct ggml_tensor * t) {
+         ggml_backend_buffer_is_host(t->buffer);
+ }
+ 
++// host mod sched-async-inputs, GGML_SCHED_ASYNC_INPUTS=1: a split input that lives in a host buffer is snapshotted into a pinned staging ring and
++// copied with set_tensor_async on the split backend's stream. The stream orders the copy after the earlier work that
++// reads the destination and before the split that reads it, so the host syncs before and after the copy are not
++// needed; the snapshot keeps the "copied immediately" contract for the source. A ring chunk is reused only after an
++// event recorded behind its last copy has completed. =2 also reads every copy back after a sync and compares it.
++#define GGML_SCHED_STAGE_CHUNK (1u << 20)
++// sched-pack-inputs: the pending staged copies of the current ring chunk as one packed host -> device copy and one scatter
++// (the backend's ggml_backend_cuda_pack_scatter); each is still read from its ring snapshot, so the bytes are the same
++static void ggml_backend_sched_stage_flush(ggml_backend_sched_t sched) {
++    if (sched->pack_n == 0) {
++        return;
++    }
++    const char * base = (const char *) ggml_backend_buffer_get_base(sched->stage_buf) + (size_t) sched->stage_chunk * GGML_SCHED_STAGE_CHUNK;
++    const size_t lo   = sched->pack_off[0];
++    void * dst[32];
++    size_t off[32], len[32];
++    for (int i = 0; i < sched->pack_n; i++) {
++        dst[i] = sched->pack_t[i]->data;
++        off[i] = sched->pack_off[i] - lo;
++        len[i] = ggml_nbytes(sched->pack_t[i]);
++    }
++    const size_t size = off[sched->pack_n - 1] + len[sched->pack_n - 1];
++    if (!sched->pack_fn(sched->stage_backend, base + lo, size, sched->pack_n, dst, off, len)) {
++        for (int i = 0; i < sched->pack_n; i++) {
++            ggml_backend_tensor_set_async(sched->stage_backend, sched->pack_t[i], base + sched->pack_off[i], 0, len[i]);
++        }
++    }
++    sched->pack_n = 0;
++}
++
++static bool ggml_backend_sched_stage_copy(ggml_backend_sched_t sched, ggml_backend_t backend, ggml_backend_t input_backend,
++        struct ggml_tensor * input, struct ggml_tensor * input_cpy) {
++    ggml_backend_buffer_t src_buf = input->view_src ? input->view_src->buffer : input->buffer;
++    ggml_backend_buffer_t dst_buf = input_cpy->view_src ? input_cpy->view_src->buffer : input_cpy->buffer;
++    const size_t n = ggml_nbytes(input);
++    // the source must be final on the host: written by the user or by a host (CPU) backend, which computes synchronously
++    if (sched->stage_mode == 0 || sched->n_copies != 1 || backend->iface.set_tensor_async == NULL || n > GGML_SCHED_STAGE_CHUNK ||
++        input_backend == NULL || ggml_backend_dev_type(ggml_backend_get_device(input_backend)) != GGML_BACKEND_DEVICE_TYPE_CPU ||
++        src_buf == NULL || !ggml_backend_buffer_is_host(src_buf) || dst_buf == NULL || ggml_backend_buffer_is_host(dst_buf) ||
++        !ggml_is_contiguous(input) || (sched->stage_backend != NULL && sched->stage_backend != backend)) {
++        return false;
++    }
++    if (sched->stage_buf == NULL) {
++        ggml_backend_dev_t dev = ggml_backend_get_device(backend);
++        ggml_backend_buffer_type_t host = dev ? ggml_backend_dev_host_buffer_type(dev) : NULL;
++        sched->stage_buf = host ? ggml_backend_buft_alloc_buffer(host, 4 * (size_t) GGML_SCHED_STAGE_CHUNK) : NULL;
++        sched->stage_backend = backend;
++        for (int i = 0; i < 4 && sched->stage_buf; i++) {
++            sched->stage_events[i] = ggml_backend_event_new(dev);
++            if (sched->stage_events[i] == NULL || backend->iface.event_record == NULL) {
++                sched->stage_mode = 0; // no events: stay on the stock path
++                return false;
++            }
++        }
++        if (sched->stage_buf == NULL) {
++            sched->stage_mode = 0;
++            return false;
++        }
++        ggml_backend_reg_t reg = dev ? ggml_backend_dev_backend_reg(dev) : NULL;
++        sched->pack_fn = reg ? (bool (*)(ggml_backend_t, const void *, size_t, int, void * const *, const size_t *, const size_t *))
++            ggml_backend_reg_get_proc_address(reg, "ggml_backend_cuda_pack_scatter") : NULL;
++        sched->stage_pack = sched->stage_pack && sched->pack_fn != NULL;
++    }
++    if (sched->stage_off + n > GGML_SCHED_STAGE_CHUNK) { // next chunk: wait until the copies that last read it are done
++        ggml_backend_sched_stage_flush(sched);
++        ggml_backend_event_record(sched->stage_events[sched->stage_chunk], backend);
++        sched->stage_chunk = (sched->stage_chunk + 1) % 4;
++        ggml_backend_event_synchronize(sched->stage_events[sched->stage_chunk]);
++        sched->stage_off = 0;
++    }
++    char * stage = (char *) ggml_backend_buffer_get_base(sched->stage_buf) + (size_t) sched->stage_chunk * GGML_SCHED_STAGE_CHUNK + sched->stage_off;
++    memcpy(stage, input->data, n);
++    if (sched->stage_pack) {
++        sched->pack_t  [sched->pack_n] = input_cpy;
++        sched->pack_off[sched->pack_n] = sched->stage_off;
++        if (++sched->pack_n == 32 || sched->stage_mode == 2) {
++            ggml_backend_sched_stage_flush(sched);
++        }
++    } else {
++        ggml_backend_tensor_set_async(backend, input_cpy, stage, 0, n);
++    }
++    sched->stage_off += GGML_PAD(n, 256);
++    if (sched->stage_mode == 2) {
++        std::vector<char> back(n);
++        ggml_backend_synchronize(backend);
++        ggml_backend_tensor_get(input_cpy, back.data(), 0, n);
++        sched->stage_differ += memcmp(back.data(), input->data, n) != 0;
++        if (++sched->stage_checked % 20000 == 0 || memcmp(back.data(), input->data, n) != 0) {
++            GGML_LOG_WARN("%s: GGML_SCHED_ASYNC_INPUTS check: %zu copies, %zu differ (last %s, %zu bytes)\n", __func__,
++                sched->stage_checked, sched->stage_differ, input->name, n);
++        }
++    }
++    return true;
++}
++
++
+ // returns true if the copy is reading asynchronously from host memory, to safely write to the memory a synchronization on the split backend is then needed
+ static bool ggml_backend_sched_copy_input(ggml_backend_sched_t sched, struct ggml_backend_sched_split * split, struct ggml_tensor * input) {
+     const int split_backend_id = split->backend_id;
+@@ -2173,6 +2285,11 @@ static bool ggml_backend_sched_copy_input(ggml_backend_sched_t sched, struct ggm
+         }
+     }
+ 
++    // host mod sched-async-inputs: a host input snapshotted into the pinned ring, copied on the split's stream, no host sync
++    if (!ggml_backend_sched_is_host_weight(input) && ggml_backend_sched_stage_copy(sched, split_backend, input_backend, input, input_cpy)) {
++        return false;
++    }
++
+     // without pipeline parallelism the input copy has a single slot, so it can be written in order on the split backend
+     ggml_backend_buffer_t input_buf = input->view_src ? input->view_src->buffer : input->buffer;
+     if (sched->fast_async_host_input[split_backend_id] && sched->events[split_backend_id][sched->cur_copy] == NULL &&
+@@ -2310,6 +2427,7 @@ static enum ggml_status ggml_backend_sched_compute_splits(ggml_backend_sched_t s
+                 host_read_pending |= ggml_backend_sched_copy_input(sched, split, input);
+             }
+         }
++        ggml_backend_sched_stage_flush(sched);   // host mod sched-pack-inputs
+         // the host data of async copies can be overwritten by later splits or by the user after this function returns
+         if (host_read_pending) {
+             ggml_backend_synchronize(split_backend);
+@@ -2389,6 +2507,12 @@ ggml_backend_sched_t ggml_backend_sched_new(
+ 
+     const char * GGML_SCHED_DEBUG = getenv("GGML_SCHED_DEBUG");
+     sched->debug = GGML_SCHED_DEBUG ? atoi(GGML_SCHED_DEBUG) : 0;
++    // host mods sched-async-inputs (GGML_SCHED_ASYNC_INPUTS, check GGML_SCHED_ASYNC_INPUTS_CHECK) and sched-pack-inputs
++    const char * GGML_SCHED_ASYNC_INPUTS = getenv("GGML_SCHED_ASYNC_INPUTS");
++    sched->stage_mode = GGML_SCHED_ASYNC_INPUTS && atoi(GGML_SCHED_ASYNC_INPUTS) > 0 ? (getenv("GGML_SCHED_ASYNC_INPUTS_CHECK") ? 2 : 1) : 0;
++    const char * GGML_SCHED_PACK_INPUTS = getenv("GGML_SCHED_PACK_INPUTS");
++    sched->stage_pack = sched->stage_mode > 0 && GGML_SCHED_PACK_INPUTS && atoi(GGML_SCHED_PACK_INPUTS) > 0;
++    sched->pack_n     = 0;
+ 
+     sched->debug_realloc = 0;
+ #ifdef GGML_SCHED_NO_REALLOC
+@@ -2461,6 +2585,11 @@ void ggml_backend_sched_free(ggml_backend_sched_t sched) {
+         }
+         ggml_backend_event_free(sched->prefetch_events[b]);
+     }
++    // host mod sched-async-inputs: no backend call here (llama_context frees its backends first); freeing the pinned buffer waits for the device
++    ggml_backend_buffer_free(sched->stage_buf);
++    for (int i = 0; i < 4; i++) {
++        ggml_backend_event_free(sched->stage_events[i]);
++    }
+     ggml_gallocr_free(sched->galloc);
+     ggml_free(sched->ctx);
+     ggml_hash_set_free(&sched->hash_set);
 diff --git a/ggml/src/ggml-cuda/ggml-cuda.cu b/ggml/src/ggml-cuda/ggml-cuda.cu
 index 3c3d1dfd0..bf11fb754 100644
 --- a/ggml/src/ggml-cuda/ggml-cuda.cu

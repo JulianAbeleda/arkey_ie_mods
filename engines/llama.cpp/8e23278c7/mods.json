@@ -26,11 +26,11 @@
     "ggml/src/ggml-cuda/mmvq.cu"
    ],
    "lines": {
-    "added": 1266,
+    "added": 1316,
     "removed": 15
    },
    "budget": {
-    "added": 1330,
+    "added": 1390,
     "removed": 15
    },
    "static": {
@@ -48,6 +48,18 @@
      },
      "why": "graph-variants, graph-async-inst (absorb-20261204): +234 -1 lines; the module owns the CUDA graph executables the hook launches (as graph-cap on b12521); budget by budget_rule",
      "date": "2026-12-04"
+    },
+    {
+     "from": {
+      "added": 1330,
+      "removed": 15
+     },
+     "to": {
+      "added": 1390,
+      "removed": 15
+     },
+     "why": "pack-scatter (absorb-20261204, from b12681): +50 -0 lines; budget by budget_rule",
+     "date": "2026-12-04"
     }
    ]
   },
@@ -59,16 +71,17 @@
    "files": [
     "common/speculative.cpp",
     "common/speculative.h",
+    "ggml/src/ggml-backend.cpp",
     "ggml/src/ggml-cuda/ggml-cuda.cu",
     "src/llama-context.cpp",
     "tools/server/server-context.cpp"
    ],
    "lines": {
-    "added": 265,
+    "added": 394,
     "removed": 9
    },
    "budget": {
-    "added": 280,
+    "added": 420,
     "removed": 9
    },
    "static": {
@@ -97,6 +110,18 @@
       "removed": 9
      },
      "why": "output-reserve, ckpt-last (absorb-20261204): +112 -2 lines; budget by budget_rule",
+     "date": "2026-12-04"
+    },
+    {
+     "from": {
+      "added": 280,
+      "removed": 9
+     },
+     "to": {
+      "added": 420,
+      "removed": 9
+     },
+     "why": "sched-async-inputs, sched-pack-inputs (absorb-20261204, ported from b12681 onto this base's copy path): +129 -0 lines; budget by budget_rule",
      "date": "2026-12-04"
     }
    ]
@@ -190,6 +215,27 @@
    },
    "static": {
     "hunks_removing_stock_lines": 0
+   }
+  },
+  {
+   "name": "kv",
+   "title": "the K/V cache: the n_kv padding of small ubatches",
+   "point": "the K/V cache (llama-kv-cache: the padding of n_kv and n_kv_rows), b12521's kv module, its first feature on this base",
+   "patch": "patches/kv.patch",
+   "files": [
+    "src/llama-kv-cache.cpp",
+    "src/llama-kv-cache.h"
+   ],
+   "lines": {
+    "added": 19,
+    "removed": 6
+   },
+   "budget": {
+    "added": 20,
+    "removed": 6
+   },
+   "static": {
+    "hunks_removing_stock_lines": 4
    }
   }
  ],
@@ -368,6 +414,43 @@
     {
      "rule": "check",
      "why": "no check mode: the direct run and the capture are the same node loop with the same arguments; graph-variants' check covers the set selection; reply identity is the evidence"
+    }
+   ]
+  },
+  {
+   "name": "pack-scatter",
+   "title": "CUDA proc: one packed upload scattered to several tensors by one kernel",
+   "module": "kernels",
+   "engine": "llama.cpp",
+   "base": "8e23278c7",
+   "switch": null,
+   "switch_null_why": "an inert proc: unused unless GGML_SCHED_PACK_INPUTS=1 (sched-pack-inputs) calls it",
+   "check": null,
+   "reads": [],
+   "marker": "ggml_backend_cuda_pack_scatter",
+   "depends_on": {
+    "apply": [],
+    "run": []
+   },
+   "output": {
+    "label": "untested",
+    "evidence": {
+     "run": "boltbeam-runs/absorb-20261204",
+     "numbers": "Ported from b12681 (rewritten onto this base's copy path); built clean in storage-tmp/absorb-20261204/H (build4.log), not run on this base: count-only identity with the check mode on queued (H-05 in the run folder); no timing"
+    }
+   },
+   "exercised_by": "called by sched-pack-inputs only (ggml_backend_cuda_pack_scatter through the registry's proc address)",
+   "limits": [
+    "up to 32 items and < 4 GiB a call; 16-byte vector copies when source and destination are aligned, bytes otherwise"
+   ],
+   "rule_exceptions": [
+    {
+     "rule": "switch",
+     "why": "no switch: an inert proc until sched-pack-inputs (GGML_SCHED_PACK_INPUTS) calls it"
+    },
+    {
+     "rule": "check",
+     "why": "checked through GGML_SCHED_ASYNC_INPUTS_CHECK, which reads back every packed copy"
     }
    ]
   },
@@ -567,6 +650,89 @@
    "rule_exceptions": []
   },
   {
+   "name": "sched-async-inputs",
+   "title": "scheduler uploads host inputs on the split's stream, no host sync",
+   "module": "host",
+   "engine": "llama.cpp",
+   "base": "8e23278c7",
+   "switch": {
+    "kind": "env",
+    "name": "GGML_SCHED_ASYNC_INPUTS",
+    "on": "1"
+   },
+   "check": {
+    "kind": "env",
+    "name": "GGML_SCHED_ASYNC_INPUTS_CHECK",
+    "needs": [
+     "GGML_SCHED_ASYNC_INPUTS"
+    ]
+   },
+   "reads": [],
+   "marker": "GGML_SCHED_ASYNC_INPUTS",
+   "depends_on": {
+    "apply": [],
+    "run": []
+   },
+   "output": {
+    "label": "untested",
+    "evidence": {
+     "run": "boltbeam-runs/absorb-20261204",
+     "numbers": "Ported from b12681 (rewritten onto this base's copy path); built clean in storage-tmp/absorb-20261204/H (build4.log), not run on this base: count-only identity with the check mode on queued (H-05 in the run folder); no timing"
+    }
+   },
+   "exercised_by": "every graph compute whose split inputs come from host buffers of a CPU backend into device buffers, one backend copy (n_copies 1) with set_tensor_async: measured on llama's per-ubatch inputs (tokens, positions, masks, out ids, index lists, draft inputs)",
+   "limits": [
+    "only host-buffer sources from a CPU backend into device buffers with set_tensor_async and n_copies == 1; others keep the stock sync and copy",
+    "staging uses the first device backend it meets; on several GPUs the others keep the stock path",
+    "a pinned 4 x 1 MiB staging ring per scheduler (each graph slot's scheduler has its own); a chunk is reused after an event behind its last copy completes",
+    "GGML_SCHED_ASYNC_INPUTS_CHECK turns check mode on when set to any value, 0 included",
+    "on this base it takes the place of stock's fast_async_host_input path and of the host sync behind it (host_read_pending) for the inputs it stages; prefetched inputs keep the stock path"
+   ],
+   "rule_exceptions": []
+  },
+  {
+   "name": "sched-pack-inputs",
+   "title": "a split's staged host inputs go as one packed copy + one scatter kernel",
+   "module": "host",
+   "engine": "llama.cpp",
+   "base": "8e23278c7",
+   "switch": {
+    "kind": "env",
+    "name": "GGML_SCHED_PACK_INPUTS",
+    "on": "1"
+   },
+   "check": {
+    "kind": "env",
+    "name": "GGML_SCHED_ASYNC_INPUTS_CHECK",
+    "needs": [
+     "GGML_SCHED_ASYNC_INPUTS",
+     "GGML_SCHED_PACK_INPUTS"
+    ]
+   },
+   "reads": [],
+   "marker": "GGML_SCHED_PACK_INPUTS",
+   "depends_on": {
+    "apply": [],
+    "run": [
+     "sched-async-inputs",
+     "pack-scatter"
+    ]
+   },
+   "output": {
+    "label": "untested",
+    "evidence": {
+     "run": "boltbeam-runs/absorb-20261204",
+     "numbers": "Ported from b12681 (rewritten onto this base's copy path); built clean in storage-tmp/absorb-20261204/H (build4.log), not run on this base: count-only identity with the check mode on queued (H-05 in the run folder); no timing"
+    }
+   },
+   "exercised_by": "every split whose host inputs sched-async-inputs stages (13-15 per forward on the measured plan): one H2D copy of the packed ring range + one scatter launch instead of one cudaMemcpyAsync each",
+   "limits": [
+    "needs GGML_SCHED_ASYNC_INPUTS and a backend with ggml_backend_cuda_pack_scatter (else the per-input copies stay)",
+    "with GGML_SCHED_ASYNC_INPUTS_CHECK each input is flushed and read back alone"
+   ],
+   "rule_exceptions": []
+  },
+  {
    "name": "fattn-bias-vec",
    "title": "indexed-bias attention, 2-N query columns: vec kernel on the stored K/V",
    "module": "attn",
@@ -686,6 +852,44 @@
     "LLAMA_GRAPH_CACHE_CHECK=1: before each compute of a cached graph every SET_ROWS index read from an input tensor is read back and a value outside the destination's rows aborts, naming the tensor (the trap for the clobbered K/V indices)"
    ],
    "rule_exceptions": []
+  },
+  {
+   "name": "kv-pad-pow2",
+   "title": "ubatches of 1-16 tokens pad n_kv to a power of two",
+   "module": "kv",
+   "engine": "llama.cpp",
+   "base": "8e23278c7",
+   "switch": {
+    "kind": "env",
+    "name": "LLAMA_KV_PAD_POW2",
+    "on": "1"
+   },
+   "check": null,
+   "reads": [],
+   "marker": "LLAMA_KV_PAD_POW2",
+   "depends_on": {
+    "apply": [],
+    "run": []
+   },
+   "output": {
+    "label": "untested",
+    "evidence": {
+     "run": "boltbeam-runs/absorb-20261204",
+     "numbers": "Ported from b12681 (rewritten onto this base's copy path); built clean in storage-tmp/absorb-20261204/H (build4.log), not run on this base: count-only identity with the check mode on queued (H-05 in the run folder); no timing"
+    }
+   },
+   "exercised_by": "every ubatch of 1-16 tokens (decode, speculative verify windows up to 16 rows, drafts): n_kv and n_kv_rows pad to max(256, the largest power of 2 <= used cells / 64): 256 below 32k, 2,048 from 131k",
+   "limits": [
+    "ubatches above 16 tokens (prefill) keep the stock 256",
+    "attention scans up to pad - 1 more masked cells (at most 1/64 of the used cells); a different n_kv can change the flash-attention KV split and so the summation order: not bit-identical by construction, reply identity is the evidence",
+    "the graph's shape changes every pad cells instead of every 256, so the state module's graph cache and the kernels module's CUDA graph sets are reused across more steps"
+   ],
+   "rule_exceptions": [
+    {
+     "rule": "check",
+     "why": "no check mode: the padding is the switch; reply identity against the switch-off build is the evidence"
+    }
+   ]
   }
  ],
  "parked": [],
@@ -839,6 +1043,7 @@
   {
    "id": "absorb-h-host-pieces",
    "path": "storage-tmp/absorb-20261204/H/tree",
+   "at": "90b4490b1f631d881a95200992376370dd6a06e6",
    "what": "a byte copy (.git left out) of the source boltbeam mods apply built as boltbeam-engines/llama.cpp/absorb-h-20261204 from this commit's patches (boltbeam-runs/absorb-20261204/H-01-mods-apply.out); the count-only identity runs H-02 / H-03 use that build",
    "contains": "the kernels module (ext-kernels, ext-kernels-window, graph-variants, graph-async-inst), the host module (spec-draft-early, inject-dev-wait, sched-spin, output-reserve, ckpt-last), the attn module (fattn-bias-vec, tile-q8) and the state module (graph-cache) on 8e23278c7",
    "apply": [

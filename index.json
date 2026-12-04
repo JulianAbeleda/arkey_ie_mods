@@ -564,13 +564,13 @@
    ],
    "output": "untested",
    "patch": "engines/llama.cpp/8e23278c7/patches/kernels.patch",
-   "sha256": "19cedd5cecb67777fd4167c05e14bfb6c44f7a2aaf7ab56202a6866ee5bfea5b",
+   "sha256": "a8d62a54d1cf3b41795aec91c1a2ee0afcb4faac8a2c6e62e9216e0bac310cee",
    "lines": {
-    "added": 1266,
+    "added": 1316,
     "removed": 15
    },
    "budget": {
-    "added": 1330,
+    "added": 1390,
     "removed": 15
    },
    "files": [
@@ -613,13 +613,13 @@
    ],
    "output": "untested",
    "patch": "engines/llama.cpp/8e23278c7/patches/kernels.patch",
-   "sha256": "19cedd5cecb67777fd4167c05e14bfb6c44f7a2aaf7ab56202a6866ee5bfea5b",
+   "sha256": "a8d62a54d1cf3b41795aec91c1a2ee0afcb4faac8a2c6e62e9216e0bac310cee",
    "lines": {
-    "added": 1266,
+    "added": 1316,
     "removed": 15
    },
    "budget": {
-    "added": 1330,
+    "added": 1390,
     "removed": 15
    },
    "files": [
@@ -672,13 +672,13 @@
    ],
    "output": "untested",
    "patch": "engines/llama.cpp/8e23278c7/patches/kernels.patch",
-   "sha256": "19cedd5cecb67777fd4167c05e14bfb6c44f7a2aaf7ab56202a6866ee5bfea5b",
+   "sha256": "a8d62a54d1cf3b41795aec91c1a2ee0afcb4faac8a2c6e62e9216e0bac310cee",
    "lines": {
-    "added": 1266,
+    "added": 1316,
     "removed": 15
    },
    "budget": {
-    "added": 1330,
+    "added": 1390,
     "removed": 15
    },
    "files": [
@@ -724,13 +724,13 @@
    ],
    "output": "untested",
    "patch": "engines/llama.cpp/8e23278c7/patches/kernels.patch",
-   "sha256": "19cedd5cecb67777fd4167c05e14bfb6c44f7a2aaf7ab56202a6866ee5bfea5b",
+   "sha256": "a8d62a54d1cf3b41795aec91c1a2ee0afcb4faac8a2c6e62e9216e0bac310cee",
    "lines": {
-    "added": 1266,
+    "added": 1316,
     "removed": 15
    },
    "budget": {
-    "added": 1330,
+    "added": 1390,
     "removed": 15
    },
    "files": [
@@ -754,13 +754,62 @@
    "module": "kernels"
   },
   {
+   "id": "llama.cpp/8e23278c7/pack-scatter",
+   "engine": "llama.cpp",
+   "version": "8e23278c7",
+   "name": "pack-scatter",
+   "title": "CUDA proc: one packed upload scattered to several tensors by one kernel",
+   "state": "series",
+   "order": 5,
+   "applier": "git_apply",
+   "base": {
+    "kind": "git_commit",
+    "commit": "8e23278c7c36f4429fb237467d50e2935a91e655"
+   },
+   "switch": null,
+   "switch_null_why": "an inert proc: unused unless GGML_SCHED_PACK_INPUTS=1 (sched-pack-inputs) calls it",
+   "check": null,
+   "check_needs": [],
+   "marker": "ggml_backend_cuda_pack_scatter",
+   "knobs": [],
+   "output": "untested",
+   "patch": "engines/llama.cpp/8e23278c7/patches/kernels.patch",
+   "sha256": "a8d62a54d1cf3b41795aec91c1a2ee0afcb4faac8a2c6e62e9216e0bac310cee",
+   "lines": {
+    "added": 1316,
+    "removed": 15
+   },
+   "budget": {
+    "added": 1390,
+    "removed": 15
+   },
+   "files": [
+    "ggml/src/ggml-cuda/CMakeLists.txt",
+    "ggml/src/ggml-cuda/ext-kernels.cpp",
+    "ggml/src/ggml-cuda/ext-src1q.cuh",
+    "ggml/src/ggml-cuda/ggml-cuda.cu",
+    "ggml/src/ggml-cuda/graph.cuh",
+    "ggml/src/ggml-cuda/mmq-few.cu",
+    "ggml/src/ggml-cuda/mmvq.cu"
+   ],
+   "depends_on": {
+    "apply": [],
+    "run": []
+   },
+   "rule_exceptions": [
+    "switch",
+    "check"
+   ],
+   "module": "kernels"
+  },
+  {
    "id": "llama.cpp/8e23278c7/spec-draft-early",
    "engine": "llama.cpp",
    "version": "8e23278c7",
    "name": "spec-draft-early",
    "title": "the server launches the next draft pass before it sends the accepted tokens",
    "state": "series",
-   "order": 5,
+   "order": 6,
    "applier": "git_apply",
    "base": {
     "kind": "git_commit",
@@ -780,18 +829,19 @@
    ],
    "output": "untested",
    "patch": "engines/llama.cpp/8e23278c7/patches/host.patch",
-   "sha256": "ab23a599afb12ef228aea0bf9a35b6668cf48b00f98a730b45f093b7bbf7bdce",
+   "sha256": "63adc8b53717b06ef8dd92530919d72351aa8a91a546097cd00172acfeb9f3f6",
    "lines": {
-    "added": 265,
+    "added": 394,
     "removed": 9
    },
    "budget": {
-    "added": 280,
+    "added": 420,
     "removed": 9
    },
    "files": [
     "common/speculative.cpp",
     "common/speculative.h",
+    "ggml/src/ggml-backend.cpp",
     "ggml/src/ggml-cuda/ggml-cuda.cu",
     "src/llama-context.cpp",
     "tools/server/server-context.cpp"
@@ -812,7 +862,7 @@
    "name": "inject-dev-wait",
    "title": "the catch-up is queued before the host waits on the verify (device wait)",
    "state": "series",
-   "order": 6,
+   "order": 7,
    "applier": "git_apply",
    "base": {
     "kind": "git_commit",
@@ -832,18 +882,19 @@
    ],
    "output": "untested",
    "patch": "engines/llama.cpp/8e23278c7/patches/host.patch",
-   "sha256": "ab23a599afb12ef228aea0bf9a35b6668cf48b00f98a730b45f093b7bbf7bdce",
+   "sha256": "63adc8b53717b06ef8dd92530919d72351aa8a91a546097cd00172acfeb9f3f6",
    "lines": {
-    "added": 265,
+    "added": 394,
     "removed": 9
    },
    "budget": {
-    "added": 280,
+    "added": 420,
     "removed": 9
    },
    "files": [
     "common/speculative.cpp",
     "common/speculative.h",
+    "ggml/src/ggml-backend.cpp",
     "ggml/src/ggml-cuda/ggml-cuda.cu",
     "src/llama-context.cpp",
     "tools/server/server-context.cpp"
@@ -864,7 +915,7 @@
    "name": "sched-spin",
    "title": "CUDA devices spin on syncs (cudaDeviceScheduleSpin) on every compute capability",
    "state": "series",
-   "order": 7,
+   "order": 8,
    "applier": "git_apply",
    "base": {
     "kind": "git_commit",
@@ -884,18 +935,19 @@
    ],
    "output": "untested",
    "patch": "engines/llama.cpp/8e23278c7/patches/host.patch",
-   "sha256": "ab23a599afb12ef228aea0bf9a35b6668cf48b00f98a730b45f093b7bbf7bdce",
+   "sha256": "63adc8b53717b06ef8dd92530919d72351aa8a91a546097cd00172acfeb9f3f6",
    "lines": {
-    "added": 265,
+    "added": 394,
     "removed": 9
    },
    "budget": {
-    "added": 280,
+    "added": 420,
     "removed": 9
    },
    "files": [
     "common/speculative.cpp",
     "common/speculative.h",
+    "ggml/src/ggml-backend.cpp",
     "ggml/src/ggml-cuda/ggml-cuda.cu",
     "src/llama-context.cpp",
     "tools/server/server-context.cpp"
@@ -916,7 +968,7 @@
    "name": "output-reserve",
    "title": "output buffer allocated for N rows at once; verify windows never regrow it",
    "state": "series",
-   "order": 8,
+   "order": 9,
    "applier": "git_apply",
    "base": {
     "kind": "git_commit",
@@ -936,18 +988,19 @@
    ],
    "output": "untested",
    "patch": "engines/llama.cpp/8e23278c7/patches/host.patch",
-   "sha256": "ab23a599afb12ef228aea0bf9a35b6668cf48b00f98a730b45f093b7bbf7bdce",
+   "sha256": "63adc8b53717b06ef8dd92530919d72351aa8a91a546097cd00172acfeb9f3f6",
    "lines": {
-    "added": 265,
+    "added": 394,
     "removed": 9
    },
    "budget": {
-    "added": 280,
+    "added": 420,
     "removed": 9
    },
    "files": [
     "common/speculative.cpp",
     "common/speculative.h",
+    "ggml/src/ggml-backend.cpp",
     "ggml/src/ggml-cuda/ggml-cuda.cu",
     "src/llama-context.cpp",
     "tools/server/server-context.cpp"
@@ -968,7 +1021,7 @@
    "name": "ckpt-last",
    "title": "only the prompt's last context checkpoint, via a reused page-locked buffer",
    "state": "series",
-   "order": 9,
+   "order": 10,
    "applier": "git_apply",
    "base": {
     "kind": "git_commit",
@@ -990,18 +1043,19 @@
    ],
    "output": "untested",
    "patch": "engines/llama.cpp/8e23278c7/patches/host.patch",
-   "sha256": "ab23a599afb12ef228aea0bf9a35b6668cf48b00f98a730b45f093b7bbf7bdce",
+   "sha256": "63adc8b53717b06ef8dd92530919d72351aa8a91a546097cd00172acfeb9f3f6",
    "lines": {
-    "added": 265,
+    "added": 394,
     "removed": 9
    },
    "budget": {
-    "added": 280,
+    "added": 420,
     "removed": 9
    },
    "files": [
     "common/speculative.cpp",
     "common/speculative.h",
+    "ggml/src/ggml-backend.cpp",
     "ggml/src/ggml-cuda/ggml-cuda.cu",
     "src/llama-context.cpp",
     "tools/server/server-context.cpp"
@@ -1014,13 +1068,123 @@
    "module": "host"
   },
   {
+   "id": "llama.cpp/8e23278c7/sched-async-inputs",
+   "engine": "llama.cpp",
+   "version": "8e23278c7",
+   "name": "sched-async-inputs",
+   "title": "scheduler uploads host inputs on the split's stream, no host sync",
+   "state": "series",
+   "order": 11,
+   "applier": "git_apply",
+   "base": {
+    "kind": "git_commit",
+    "commit": "8e23278c7c36f4429fb237467d50e2935a91e655"
+   },
+   "switch": {
+    "kind": "env",
+    "name": "GGML_SCHED_ASYNC_INPUTS",
+    "on": "1"
+   },
+   "switch_null_why": null,
+   "check": "GGML_SCHED_ASYNC_INPUTS_CHECK",
+   "check_needs": [
+    "GGML_SCHED_ASYNC_INPUTS"
+   ],
+   "marker": "GGML_SCHED_ASYNC_INPUTS",
+   "knobs": [
+    "GGML_SCHED_ASYNC_INPUTS"
+   ],
+   "output": "untested",
+   "patch": "engines/llama.cpp/8e23278c7/patches/host.patch",
+   "sha256": "63adc8b53717b06ef8dd92530919d72351aa8a91a546097cd00172acfeb9f3f6",
+   "lines": {
+    "added": 394,
+    "removed": 9
+   },
+   "budget": {
+    "added": 420,
+    "removed": 9
+   },
+   "files": [
+    "common/speculative.cpp",
+    "common/speculative.h",
+    "ggml/src/ggml-backend.cpp",
+    "ggml/src/ggml-cuda/ggml-cuda.cu",
+    "src/llama-context.cpp",
+    "tools/server/server-context.cpp"
+   ],
+   "depends_on": {
+    "apply": [],
+    "run": []
+   },
+   "rule_exceptions": [],
+   "module": "host"
+  },
+  {
+   "id": "llama.cpp/8e23278c7/sched-pack-inputs",
+   "engine": "llama.cpp",
+   "version": "8e23278c7",
+   "name": "sched-pack-inputs",
+   "title": "a split's staged host inputs go as one packed copy + one scatter kernel",
+   "state": "series",
+   "order": 12,
+   "applier": "git_apply",
+   "base": {
+    "kind": "git_commit",
+    "commit": "8e23278c7c36f4429fb237467d50e2935a91e655"
+   },
+   "switch": {
+    "kind": "env",
+    "name": "GGML_SCHED_PACK_INPUTS",
+    "on": "1"
+   },
+   "switch_null_why": null,
+   "check": "GGML_SCHED_ASYNC_INPUTS_CHECK",
+   "check_needs": [
+    "GGML_SCHED_ASYNC_INPUTS",
+    "GGML_SCHED_PACK_INPUTS"
+   ],
+   "marker": "GGML_SCHED_PACK_INPUTS",
+   "knobs": [
+    "GGML_SCHED_PACK_INPUTS"
+   ],
+   "output": "untested",
+   "patch": "engines/llama.cpp/8e23278c7/patches/host.patch",
+   "sha256": "63adc8b53717b06ef8dd92530919d72351aa8a91a546097cd00172acfeb9f3f6",
+   "lines": {
+    "added": 394,
+    "removed": 9
+   },
+   "budget": {
+    "added": 420,
+    "removed": 9
+   },
+   "files": [
+    "common/speculative.cpp",
+    "common/speculative.h",
+    "ggml/src/ggml-backend.cpp",
+    "ggml/src/ggml-cuda/ggml-cuda.cu",
+    "src/llama-context.cpp",
+    "tools/server/server-context.cpp"
+   ],
+   "depends_on": {
+    "apply": [],
+    "run": [
+     "sched-async-inputs",
+     "pack-scatter"
+    ]
+   },
+   "rule_exceptions": [],
+   "module": "host"
+  },
+  {
    "id": "llama.cpp/8e23278c7/fattn-bias-vec",
    "engine": "llama.cpp",
    "version": "8e23278c7",
    "name": "fattn-bias-vec",
    "title": "indexed-bias attention, 2-N query columns: vec kernel on the stored K/V",
    "state": "series",
-   "order": 10,
+   "order": 13,
    "applier": "git_apply",
    "base": {
     "kind": "git_commit",
@@ -1073,7 +1237,7 @@
    "name": "tile-q8",
    "title": "indexed-bias tile attention reads q8_0 K/V in its tile load, no f16 copy",
    "state": "series",
-   "order": 11,
+   "order": 14,
    "applier": "git_apply",
    "base": {
     "kind": "git_commit",
@@ -1126,7 +1290,7 @@
    "name": "graph-cache",
    "title": "up to N built graphs of small one-sequence ubatches, reused without a build",
    "state": "series",
-   "order": 12,
+   "order": 15,
    "applier": "git_apply",
    "base": {
     "kind": "git_commit",
@@ -1175,6 +1339,55 @@
    },
    "rule_exceptions": [],
    "module": "state"
+  },
+  {
+   "id": "llama.cpp/8e23278c7/kv-pad-pow2",
+   "engine": "llama.cpp",
+   "version": "8e23278c7",
+   "name": "kv-pad-pow2",
+   "title": "ubatches of 1-16 tokens pad n_kv to a power of two",
+   "state": "series",
+   "order": 16,
+   "applier": "git_apply",
+   "base": {
+    "kind": "git_commit",
+    "commit": "8e23278c7c36f4429fb237467d50e2935a91e655"
+   },
+   "switch": {
+    "kind": "env",
+    "name": "LLAMA_KV_PAD_POW2",
+    "on": "1"
+   },
+   "switch_null_why": null,
+   "check": null,
+   "check_needs": [],
+   "marker": "LLAMA_KV_PAD_POW2",
+   "knobs": [
+    "LLAMA_KV_PAD_POW2"
+   ],
+   "output": "untested",
+   "patch": "engines/llama.cpp/8e23278c7/patches/kv.patch",
+   "sha256": "52e78122d9120b76bcd8a9a500ef4ad928f9320c0bbdfd540e4ae73e9520c49b",
+   "lines": {
+    "added": 19,
+    "removed": 6
+   },
+   "budget": {
+    "added": 20,
+    "removed": 6
+   },
+   "files": [
+    "src/llama-kv-cache.cpp",
+    "src/llama-kv-cache.h"
+   ],
+   "depends_on": {
+    "apply": [],
+    "run": []
+   },
+   "rule_exceptions": [
+    "check"
+   ],
+   "module": "kv"
   },
   {
    "id": "llama.cpp/b12521/sparse-direct",
