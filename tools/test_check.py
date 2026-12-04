@@ -692,8 +692,12 @@ class PatchesAt(unittest.TestCase):
         import subprocess
         repo = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, repo)
+        # a pre-commit hook runs with GIT_DIR / GIT_INDEX_FILE set: without dropping them these calls would init and
+        # commit into the repo being committed to (seen 12-04 from a worktree: junk commits, core.bare=true)
+        env = {k: v for k, v in os.environ.items() if k not in c.GIT_LOCAL_ENV}
+        env["GIT_CEILING_DIRECTORIES"] = os.path.dirname(repo)
         g = lambda *a: subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *a], cwd=repo, check=True,
-                                      capture_output=True, text=True).stdout.strip()
+                                      capture_output=True, text=True, env=env).stdout.strip()
         g("init", "-q")
         os.makedirs(os.path.join(repo, "v", "patches"))
         path = os.path.join(repo, "v", "patches", "a.patch")
