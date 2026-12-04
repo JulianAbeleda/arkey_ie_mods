@@ -4,7 +4,7 @@
  "margin_rule": "cap = measured + ceil(measured / series mods): room for one more average mod, from set {measured, mods}. In a folder with modules the metrics are measured on the module patches and mods counts the feature rows",
  "caps": {
   "total_lines": {
-   "cap": 2528,
+   "cap": 2530,
    "set": {
     "measured": 1046,
     "mods": 2,
@@ -48,6 +48,14 @@
      "to": 2528,
      "measured": 2528,
      "why": "absorb-20261204 fixes: prompt-logprobs output-row cap + LLAMA_PROMPT_LOGPROBS_ROWS, draft-health at info level (+17 -1)",
+     "date": "2026-12-04",
+     "approved": "Owner-approved 2026-11-21"
+    },
+    {
+     "from": 2528,
+     "to": 2530,
+     "measured": 2530,
+     "why": "absorb-20261204: draft-health prints the window's position as depth (+2)",
      "date": "2026-12-04",
      "approved": "Owner-approved 2026-11-21"
     }

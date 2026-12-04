@@ -445,7 +445,7 @@ index 35308bf3e..8e8018bea 100644
              LLAMA_LOG_ERROR("%s: failed to allocate output buffer of size %.2f MiB\n", __func__, new_size / (1024.0 * 1024.0));
              return 0;
 diff --git a/tools/server/server-context.cpp b/tools/server/server-context.cpp
-index a9040260c..2b28e47e3 100644
+index a9040260c..f3f1c0d73 100644
 --- a/tools/server/server-context.cpp
 +++ b/tools/server/server-context.cpp
 @@ -27,6 +27,7 @@
@@ -838,12 +838,12 @@ index a9040260c..2b28e47e3 100644
          iterate(slots, [&](server_slot & slot) {
              // optionally send prompt processing progress
              if (slot.state == SLOT_STATE_PROCESSING_PROMPT || slot.state == SLOT_STATE_DONE_PROMPT) {
-@@ -4926,6 +5136,19 @@ private:
+@@ -4926,6 +5136,21 @@ private:
  
                  GGML_ASSERT(accepted.size() >= 1);
  
 +                // host mod draft-health (log verbosity >= 4): one line a verify window, each verified draft's stated chance
-+                // in order and how many the target accepted (BoltBeam session-ab --draft-health reads it)
++                // in order, how many the target accepted and the window's position (BoltBeam session-ab --draft-health reads it)
 +                if (common_log_get_verbosity_thold() >= 4 && !slot.spec_is_replay) {
 +                    const auto & conf = common_speculative_get_draft_params(spec.get(), slot.id).conf;
 +                    if (conf.size() >= n_draft) {
@@ -851,14 +851,16 @@ index a9040260c..2b28e47e3 100644
 +                        for (size_t j = 0; j < n_draft; ++j) {
 +                            cs += string_format(j ? ",%.4f" : "%.4f", conf[j]);
 +                        }
-+                        LOG_INFV(4, "draft window: depth %zu accepted %zu conf %s\n", n_draft, accepted.size() - 1, cs.c_str());
++                        // depth: the tokens in context before the window (the sampled token and the drafts are already in prompt.tokens)
++                        const int64_t depth = (int64_t) slot.prompt.n_tokens() - (int64_t) n_draft - 1;
++                        LOG_INFV(4, "draft window: depth %lld accepted %zu conf %s\n", (long long) depth, accepted.size() - 1, cs.c_str());
 +                    }
 +                }
 +
                  const uint32_t n_rollback = slot.spec_draft.size() + 1 - accepted.size();
  
                  // the recurrent snapshots are only guaranteed for batches of up to n_rs_seq + 1 tokens, so a longer draft uses its checkpoint
-@@ -5003,6 +5226,37 @@ private:
+@@ -5003,6 +5228,37 @@ private:
  
              slot.mem.seq_rm(slot.id, slot.prompt.tokens.pos_next(), -1);
  

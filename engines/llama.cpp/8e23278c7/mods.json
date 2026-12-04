@@ -80,7 +80,7 @@
     "tools/server/server-task.h"
    ],
    "lines": {
-    "added": 540,
+    "added": 542,
     "removed": 12
    },
    "budget": {
@@ -161,6 +161,18 @@
       "removed": 12
      },
      "why": "fixes from agent G runs: prompt-logprobs caps the output rows a batch at n_outputs_max (the server sizes it from the speculative limits; it aborted at 199,680 rows) and LLAMA_PROMPT_LOGPROBS_ROWS raises the limit; draft-health prints at info level (a debug line is dropped below verbosity 5): +17 -1 lines",
+     "date": "2026-12-04"
+    },
+    {
+     "from": {
+      "added": 570,
+      "removed": 12
+     },
+     "to": {
+      "added": 570,
+      "removed": 12
+     },
+     "why": "draft-health: depth is the window's position (tokens in context before it), not the draft count (BoltBeam review exp 05a6a52d): +2 lines, within the budget",
      "date": "2026-12-04"
     }
    ]
@@ -773,7 +785,7 @@
   },
   {
    "name": "draft-health",
-   "title": "one log line a verify window: each draft's stated chance and the accepted count",
+   "title": "a log line a verify window: position, each draft's chance, accepted count",
    "module": "host",
    "engine": "llama.cpp",
    "base": "8e23278c7",
@@ -793,7 +805,7 @@
      "numbers": "Built clean in storage-tmp/absorb-20261204/H (build5.log); not run on a model yet"
     }
    },
-   "exercised_by": "every speculative verify window of llama-server whose draft came from DFlash2 (the drafter that states a chance); BoltBeam session-ab --draft-health reads the line (data/engine_adapters.json draft_health: 'draft window: depth N accepted K conf c1,c2,...')",
+   "exercised_by": "every speculative verify window of llama-server whose draft came from DFlash2 (the drafter that states a chance); BoltBeam session-ab --draft-health reads the line (data/engine_adapters.json draft_health: 'draft window: depth N accepted K conf c1,c2,...', depth = the tokens in context before the window)",
    "limits": [
     "the chance is the drafter's softmax over its selector's top-k at the drafting temperature, at the drafted token, given the drafts before it: what the drafter states, not a full-vocabulary probability",
     "only windows whose whole draft has a stated chance (a draft from an n-gram drafter prints nothing), and not the replayed window after a checkpoint restore",
@@ -1205,6 +1217,7 @@
   {
    "id": "absorb-h4-fixes",
    "path": "storage-tmp/absorb-20261204/H/tree4",
+   "at": "8b54c2ab1465c5ef5c8e0bb0980e45b38d4c0f3b",
    "what": "a byte copy (.git left out) of the source boltbeam mods apply built as boltbeam-engines/llama.cpp/absorb-h4-20261204 from this commit's patches (boltbeam-runs/absorb-20261204/H-08-mods-apply.out); G-01c..03c and H-07 use that build",
    "contains": "every module of this base with every feature: kernels (ext-kernels, ext-kernels-window, graph-variants, graph-async-inst, pack-scatter), host (spec-draft-early, inject-dev-wait, sched-spin, output-reserve, ckpt-last, sched-async-inputs, sched-pack-inputs, draft-health, prompt-logprobs), attn (fattn-bias-vec, tile-q8), state (graph-cache), kv (kv-pad-pow2) on 8e23278c7",
    "apply": [
