@@ -1004,10 +1004,188 @@ index 000000000..6e56e4548
 +const void * ggml_cuda_ext_src1_q_check(void * stream, const void * ext, const void * stock, size_t nbytes);
 +#endif
 diff --git a/ggml/src/ggml-cuda/ggml-cuda.cu b/ggml/src/ggml-cuda/ggml-cuda.cu
-index 3c3d1dfd0..b6803556d 100644
+index 3c3d1dfd0..068212435 100644
 --- a/ggml/src/ggml-cuda/ggml-cuda.cu
 +++ b/ggml/src/ggml-cuda/ggml-cuda.cu
-@@ -3268,6 +3268,14 @@ static void ggml_cuda_graph_launch_chunk(ggml_backend_cuda_context * cuda_ctx, g
+@@ -3165,6 +3165,165 @@ static bool ggml_cuda_graph_update_required(ggml_backend_cuda_context * cuda_ctx
+     return res;
+ }
+ 
++// host mod graph-variants: GGML_CUDA_GRAPH_VARIANTS=N (2..64) keeps up to N node-property sets per graph key, each with
++// its own executables: a graph whose properties equal a kept set's (byte for byte, the test stock uses before it
++// replays) replays that set's executables instead of running direct and capturing again. A graph that alternates between
++// shapes (speculative verify windows of 1..k rows) then replays every shape. Only with the VMM pool, whose addresses never
++// move (a legacy pool may free a buffer a kept executable reads). GGML_CUDA_GRAPH_VARIANTS_CHECK=1 compares the
++// properties also when the graph id alone selects a set, and aborts on a difference.
++// GGML_CUDA_GRAPH_ASYNC_INST=1 (needs VARIANTS): a set's first capture runs the window direct, then records the same
++// launches and instantiates them on a worker thread; the set runs direct until its executables are ready.
++#ifdef USE_CUDA_GRAPH_CLUSTER_CHECK
++static std::vector<ggml_cuda_graph_cluster> ggml_cuda_graph_get_clusters(cudaGraph_t cuda_graph, int device);
++#endif // USE_CUDA_GRAPH_CLUSTER_CHECK
++
++static int ggml_cuda_graph_env_int(const char * name) {
++    const char * v = getenv(name);
++    return v != nullptr ? atoi(v) : 0;
++}
++
++static int ggml_cuda_graph_variants_max(const ggml_backend_cuda_context * cuda_ctx) {
++    static const int n = std::min(ggml_cuda_graph_env_int("GGML_CUDA_GRAPH_VARIANTS"), 64);
++    return n >= 2 && ggml_cuda_info().devices[cuda_ctx->device].vmm ? n : 0;
++}
++
++static bool ggml_cuda_graph_async_inst(const ggml_backend_cuda_context * cuda_ctx) {
++    static const bool on = ggml_cuda_graph_env_int("GGML_CUDA_GRAPH_ASYNC_INST") != 0;
++    return on && ggml_cuda_graph_variants_max(cuda_ctx) > 0;
++}
++
++static void ggml_cuda_graph_props_of(const ggml_cgraph * cgraph, std::vector<ggml_cuda_graph::node_properties> & out) {
++    out.resize(cgraph->n_nodes);
++    for (int i = 0; i < cgraph->n_nodes; i++) {
++        ggml_cuda_graph::node_properties & prop = out[i];
++        memset(&prop, 0, sizeof(prop));
++        memcpy(&prop.node, cgraph->nodes[i], sizeof(ggml_tensor));
++        for (int j = 0; j < GGML_MAX_SRC; ++j) {
++            if (cgraph->nodes[i]->src[j]) {
++                prop.node_src_data_ptrs[j] = cgraph->nodes[i]->src[j]->data;
++                memcpy(prop.node_src_ne[j], cgraph->nodes[i]->src[j]->ne, sizeof(prop.node_src_ne[j]));
++                memcpy(prop.node_src_nb[j], cgraph->nodes[i]->src[j]->nb, sizeof(prop.node_src_nb[j]));
++            }
++        }
++    }
++}
++
++static bool ggml_cuda_graph_props_equal(const std::vector<ggml_cuda_graph::node_properties> & a,
++                                        const std::vector<ggml_cuda_graph::node_properties> & b) {
++    return a.size() == b.size() && (a.empty() || memcmp(a.data(), b.data(), a.size() * sizeof(a[0])) == 0);
++}
++
++static void ggml_cuda_graph_variant_swap(ggml_cuda_graph * graph, ggml_cuda_graph::variant & v) {
++    std::swap(graph->node_props,      v.node_props);
++    std::swap(graph->instances,       v.instances);
++    std::swap(graph->uid,             v.uid);
++    std::swap(graph->warmup_complete, v.warmup_complete);
++    std::swap(graph->job,             v.job);
++}
++
++// a finished instantiate becomes the current set's executables; with wait = false a job in flight is left alone
++static void ggml_cuda_graph_job_take(ggml_cuda_graph * graph, bool wait) {
++    if (!graph->job || (!wait && !graph->job->done.load(std::memory_order_acquire))) {
++        return;
++    }
++    graph->job->th.join();
++    CUDA_CHECK(graph->job->err);
++    GGML_ASSERT(graph->instances.empty());
++    graph->instances = std::move(graph->job->out);
++    graph->job->out.clear();
++    graph->job.reset();
++}
++
++// stock's ggml_cuda_graph_update_required with kept sets: false when the graph's properties equal the current set's or a
++// kept set's (which becomes the current one), true for a new set (the current one is kept, the least recently used
++// dropped beyond N)
++static bool ggml_cuda_graph_variant_update_required(ggml_backend_cuda_context * cuda_ctx, ggml_cuda_graph * graph, ggml_cgraph * cgraph) {
++    static thread_local std::vector<ggml_cuda_graph::node_properties> props;
++    static const bool check = ggml_cuda_graph_env_int("GGML_CUDA_GRAPH_VARIANTS_CHECK") != 0;
++    const int64_t now = ggml_time_us();
++    const int     max = ggml_cuda_graph_variants_max(cuda_ctx);
++
++    const auto selected = [&](const char * by) {
++        if (check) {
++            ggml_cuda_graph_props_of(cgraph, props);
++            if (!ggml_cuda_graph_props_equal(props, graph->node_props)) {
++                GGML_ABORT("GGML_CUDA_GRAPH_VARIANTS_CHECK: graph id %zu selected a set by %s whose properties differ", (size_t) cgraph->uid, by);
++            }
++        }
++        ggml_cuda_graph_job_take(graph, false);
++        return false;
++    };
++
++    if (cgraph->uid != 0 && cgraph->uid == graph->uid) {
++        return selected("the current id");
++    }
++    if (cgraph->uid != 0) {
++        for (auto & v : graph->variants) {
++            if (v.uid == cgraph->uid) {
++                ggml_cuda_graph_variant_swap(graph, v);
++                v.last_used = now;
++                return selected("a kept id");
++            }
++        }
++    }
++
++    ggml_cuda_graph_props_of(cgraph, props);
++    bool found = ggml_cuda_graph_props_equal(props, graph->node_props);
++    for (size_t i = 0; !found && i < graph->variants.size(); ++i) {
++        if (ggml_cuda_graph_props_equal(props, graph->variants[i].node_props)) {
++            ggml_cuda_graph_variant_swap(graph, graph->variants[i]);
++            graph->variants[i].last_used = now;
++            found = true;
++        }
++    }
++    if (found) {
++        graph->uid = cgraph->uid;
++        ggml_cuda_graph_job_take(graph, false);
++        return false;
++    }
++
++    // a new set: keep the current one
++    if (!graph->node_props.empty()) {
++        if ((int) graph->variants.size() >= max - 1) {
++            auto lru = std::min_element(graph->variants.begin(), graph->variants.end(),
++                    [](const auto & a, const auto & b) { return a.last_used < b.last_used; });
++            for (cudaGraphExec_t instance : lru->instances) {
++                CUDA_CHECK(cudaGraphExecDestroy(instance));
++            }
++            graph->variants.erase(lru);   // a job in flight is joined by its destructor
++        }
++        graph->variants.emplace_back();
++        ggml_cuda_graph_variant_swap(graph, graph->variants.back());
++        graph->variants.back().last_used = now;
++    }
++    std::swap(graph->node_props, props);
++    graph->uid = cgraph->uid;
++    return true;
++}
++
++// GGML_CUDA_GRAPH_ASYNC_INST: instantiate the chunks of graph->captured on a worker thread
++static void ggml_cuda_graph_job_start(ggml_cuda_graph * graph, int device) {
++    GGML_ASSERT(!graph->job);
++    graph->job = std::make_unique<ggml_cuda_graph_inst_job>();
++    ggml_cuda_graph_inst_job * job = graph->job.get();
++    job->graphs = std::move(graph->captured);
++    graph->captured.clear();
++    job->th = std::thread([job, device]() {
++        cudaError_t err = cudaSetDevice(ggml_cuda_get_physical_device(device));
++        for (size_t i = 0; err == cudaSuccess && i < job->graphs.size(); ++i) {
++            job->out.emplace_back();
++            err = cudaGraphInstantiate(&job->out.back().handle, job->graphs[i], nullptr, nullptr, 0);
++#ifdef USE_CUDA_GRAPH_CLUSTER_CHECK
++            if (err == cudaSuccess) {
++                job->out.back().clusters = ggml_cuda_graph_get_clusters(job->graphs[i], device);
++            }
++#endif // USE_CUDA_GRAPH_CLUSTER_CHECK
++        }
++        job->err = err;
++        job->done.store(true, std::memory_order_release);
++    });
++}
++
+ #ifdef USE_CUDA_GRAPH_CLUSTER_CHECK
+ static std::vector<ggml_cuda_graph_cluster> ggml_cuda_graph_get_clusters(cudaGraph_t cuda_graph, int device) {
+     std::vector<ggml_cuda_graph_cluster> clusters;
+@@ -3252,6 +3411,11 @@ static void ggml_cuda_graph_launch_chunk(ggml_backend_cuda_context * cuda_ctx, g
+     cudaGraph_t cuda_graph = nullptr;
+     CUDA_CHECK(cudaStreamEndCapture(cuda_ctx->stream(), &cuda_graph));
+ 
++    if (graph->capture_only) {   // host mod graph-variants, GGML_CUDA_GRAPH_ASYNC_INST: kept for the worker, not launched
++        graph->captured.push_back(cuda_graph);
++        return;
++    }
++
+     if (idx < graph->instances.size()) {
+         ggml_cuda_graph_update_executable(graph->instances[idx], cuda_graph, cuda_ctx->device);
+     } else {
+@@ -3268,6 +3432,14 @@ static void ggml_cuda_graph_launch_chunk(ggml_backend_cuda_context * cuda_ctx, g
  }
  #endif // USE_CUDA_GRAPH
  
@@ -1022,7 +1200,7 @@ index 3c3d1dfd0..b6803556d 100644
  static void ggml_cuda_graph_evaluate_and_capture(ggml_backend_cuda_context * cuda_ctx, ggml_cgraph * cgraph, const bool use_cuda_graph, const bool cuda_graph_update_required, const void * graph_key) {
      bool graph_evaluated_or_captured = false;
  
-@@ -3373,6 +3381,10 @@ static void ggml_cuda_graph_evaluate_and_capture(ggml_backend_cuda_context * cud
+@@ -3373,6 +3545,10 @@ static void ggml_cuda_graph_evaluate_and_capture(ggml_backend_cuda_context * cud
                  stream_ctx.concurrent_events.clear();
              }
  
@@ -1033,7 +1211,7 @@ index 3c3d1dfd0..b6803556d 100644
              for (int i = 0; i < cgraph->n_nodes; i++) {
                  ggml_tensor * node = cgraph->nodes[i];
  #ifdef USE_CUDA_GRAPH
-@@ -3424,6 +3436,20 @@ static void ggml_cuda_graph_evaluate_and_capture(ggml_backend_cuda_context * cud
+@@ -3424,6 +3600,20 @@ static void ggml_cuda_graph_evaluate_and_capture(ggml_backend_cuda_context * cud
                      continue;
                  }
  
@@ -1054,6 +1232,122 @@ index 3c3d1dfd0..b6803556d 100644
                  int nodes_to_skip = ggml_cuda_fusion_disabled() ? 0 : ggml_cuda_try_fuse(cuda_ctx, cgraph, i);
  
                  if (nodes_to_skip != 0) {
+@@ -3534,7 +3724,8 @@ static enum ggml_status ggml_backend_cuda_graph_compute(ggml_backend_t backend,
+         const bool graph_reused     = cgraph->uid != 0 && cgraph->uid == graph->uid;
+         const bool graph_compatible = graph_reused || ggml_cuda_graph_check_compability(cgraph);
+         if (graph_compatible) {
+-            const bool properties_changed = ggml_cuda_graph_update_required(cuda_ctx, cgraph);
++            const bool properties_changed = ggml_cuda_graph_variants_max(cuda_ctx) > 0 ?
++                ggml_cuda_graph_variant_update_required(cuda_ctx, graph, cgraph) : ggml_cuda_graph_update_required(cuda_ctx, cgraph);
+ 
+             if (!graph->warmup_complete) {
+                 // Warmup: need at least 2 calls with no property change on the 2nd call
+@@ -3562,6 +3753,26 @@ static enum ggml_status ggml_backend_cuda_graph_compute(ggml_backend_t backend,
+             }
+         }
+     }
++
++    // host mod graph-variants, GGML_CUDA_GRAPH_ASYNC_INST=1: a set whose instantiate is in flight runs direct; a set's
++    // first capture runs direct, then records the same launches for the worker
++    if (use_cuda_graph && graph->job) {
++        use_cuda_graph             = false;
++        cuda_graph_update_required = false;
++    } else if (use_cuda_graph && cuda_graph_update_required && graph->instances.empty() && ggml_cuda_graph_async_inst(cuda_ctx)) {
++        ggml_cuda_graph_evaluate_and_capture(cuda_ctx, cgraph, false, false, graph_key);
++        {
++            std::lock_guard<std::mutex> lock(ggml_cuda_lock);
++            ggml_cuda_lock_counter.fetch_add(1, std::memory_order_relaxed);
++        }
++        CUDA_CHECK(cudaStreamBeginCapture(cuda_ctx->stream(), cudaStreamCaptureModeRelaxed));
++        graph->capture_only = true;
++        ggml_cuda_graph_evaluate_and_capture(cuda_ctx, cgraph, true, true, graph_key);
++        graph->capture_only = false;
++        graph->instances.clear();   // sized to the chunk count by the capture, handles unset: the worker makes them
++        ggml_cuda_graph_job_start(graph, cuda_ctx->device);
++        return GGML_STATUS_SUCCESS;
++    }
+ #endif // USE_CUDA_GRAPH
+ 
+     if (use_cuda_graph && cuda_graph_update_required) {
+diff --git a/ggml/src/ggml-cuda/graph.cuh b/ggml/src/ggml-cuda/graph.cuh
+index bb51ef9be..1e304b91a 100644
+--- a/ggml/src/ggml-cuda/graph.cuh
++++ b/ggml/src/ggml-cuda/graph.cuh
+@@ -5,6 +5,9 @@
+ #include "common.cuh"
+ 
+ #include <algorithm>
++#include <atomic>
++#include <memory>
++#include <thread>
+ #include <unordered_map>
+ #include <utility>
+ #include <vector>
+@@ -39,12 +42,42 @@ struct ggml_cuda_graph_instance {
+ };
+ #endif // USE_CUDA_GRAPH
+ 
++#ifdef USE_CUDA_GRAPH
++// host mod graph-variants, GGML_CUDA_GRAPH_ASYNC_INST=1: the instantiate of a captured variant's chunks, on a worker thread
++struct ggml_cuda_graph_inst_job {
++    std::thread                           th;
++    std::atomic<bool>                     done{false};
++    std::vector<cudaGraph_t>              graphs;     // the captured chunks, in order
++    std::vector<ggml_cuda_graph_instance> out;        // their executables, once done
++    cudaError_t                           err = cudaSuccess;
++
++    ~ggml_cuda_graph_inst_job() {
++        if (th.joinable()) {
++            th.join();
++        }
++        for (cudaGraph_t g : graphs) {
++            CUDA_CHECK(cudaGraphDestroy(g));
++        }
++        for (cudaGraphExec_t e : out) {
++            if (e != nullptr) {
++                CUDA_CHECK(cudaGraphExecDestroy(e));
++            }
++        }
++    }
++};
++#endif // USE_CUDA_GRAPH
++
+ struct ggml_cuda_graph {
+ #ifdef USE_CUDA_GRAPH
+     ~ggml_cuda_graph() {
+         for (cudaGraphExec_t instance : instances) {
+             CUDA_CHECK(cudaGraphExecDestroy(instance));
+         }
++        for (auto & v : variants) {
++            for (cudaGraphExec_t instance : v.instances) {
++                CUDA_CHECK(cudaGraphExecDestroy(instance));
++            }
++        }
+     }
+     // the ggml graph is captured as a series of CUDA graphs, so the GPU can run one chunk while the next is enqueued
+     std::vector<ggml_cuda_graph_instance> instances;
+@@ -62,6 +95,21 @@ struct ggml_cuda_graph {
+     };
+     std::vector<node_properties> node_props;
+ 
++    // host mod graph-variants (GGML_CUDA_GRAPH_VARIANTS=N): up to N - 1 other node-property sets of this key, each with
++    // its own executables, swapped with the fields above when a graph matches one of them exactly (ggml-cuda.cu)
++    struct variant {
++        std::vector<node_properties>             node_props;
++        std::vector<ggml_cuda_graph_instance>    instances;
++        uint64_t                                 uid             = 0;
++        bool                                     warmup_complete = false;
++        int64_t                                  last_used       = 0;
++        std::unique_ptr<ggml_cuda_graph_inst_job> job;
++    };
++    std::vector<variant> variants;
++    std::unique_ptr<ggml_cuda_graph_inst_job> job;   // GGML_CUDA_GRAPH_ASYNC_INST: the instantiate of the fields above
++    bool capture_only = false;                       // GGML_CUDA_GRAPH_ASYNC_INST: chunks are kept for the job, not launched
++    std::vector<cudaGraph_t> captured;               // the chunks of a capture_only capture
++
+     bool is_enabled() const {
+         static const bool disable_cuda_graphs_due_to_env = (getenv("GGML_CUDA_DISABLE_GRAPHS") != nullptr);
+         return !(disable_due_to_gpu_arch || disable_cuda_graphs_due_to_env || ggml_cuda_pool_debug_enabled());
 diff --git a/ggml/src/ggml-cuda/mmq-few.cu b/ggml/src/ggml-cuda/mmq-few.cu
 index 2fe47ddd2..ec41fd1b4 100644
 --- a/ggml/src/ggml-cuda/mmq-few.cu

@@ -14,32 +14,47 @@
   {
    "name": "kernels",
    "title": "kernel hook: a node or a window of nodes swapped for a kernel a manifest names",
-   "point": "the CUDA backend's graph execution: one hook that swaps a node or a window of nodes for a kernel a manifest names (ext-kernels), ahead of the engine's own fusion",
+   "point": "the CUDA backend's graph execution: one hook that swaps a node or a window of nodes for a kernel a manifest names (ext-kernels), ahead of the engine's own fusion; the CUDA graph executables kept per graph key and their instantiate (graph-variants, graph-async-inst: graph.cuh, ggml_backend_cuda_graph_compute)",
    "patch": "patches/kernels.patch",
    "files": [
     "ggml/src/ggml-cuda/CMakeLists.txt",
     "ggml/src/ggml-cuda/ext-kernels.cpp",
     "ggml/src/ggml-cuda/ext-src1q.cuh",
     "ggml/src/ggml-cuda/ggml-cuda.cu",
+    "ggml/src/ggml-cuda/graph.cuh",
     "ggml/src/ggml-cuda/mmq-few.cu",
     "ggml/src/ggml-cuda/mmvq.cu"
    ],
    "lines": {
-    "added": 1032,
-    "removed": 14
+    "added": 1266,
+    "removed": 15
    },
    "budget": {
-    "added": 1090,
-    "removed": 14
+    "added": 1330,
+    "removed": 15
    },
    "static": {
-    "hunks_removing_stock_lines": 3
-   }
+    "hunks_removing_stock_lines": 4
+   },
+   "budget_raised": [
+    {
+     "from": {
+      "added": 1090,
+      "removed": 14
+     },
+     "to": {
+      "added": 1330,
+      "removed": 15
+     },
+     "why": "graph-variants, graph-async-inst (absorb-20261204): +234 -1 lines; the module owns the CUDA graph executables the hook launches (as graph-cap on b12521); budget by budget_rule",
+     "date": "2026-12-04"
+    }
+   ]
   },
   {
    "name": "host",
-   "title": "host work around a step: draft order, cross-context waits, syncs",
-   "point": "host-side work around a decode step with a draft: the server's order of draft launch and per-token output (tools/server, common/speculative), the draft context's wait on the target's layer-input event (llama-context) and the CUDA device's sync scheduling (ggml-cuda init)",
+   "title": "host work around a step: draft order, waits, syncs, output buffer, checkpoints",
+   "point": "host-side work around a decode step with a draft: the server's order of draft launch and per-token output (tools/server, common/speculative), the draft context's wait on the target's layer-input event (llama-context) and the CUDA device's sync scheduling (ggml-cuda init); the output buffer's allocation (llama-context output_reserve) and the server's context checkpoints (tools/server)",
    "patch": "patches/host.patch",
    "files": [
     "common/speculative.cpp",
@@ -49,15 +64,15 @@
     "tools/server/server-context.cpp"
    ],
    "lines": {
-    "added": 153,
-    "removed": 7
+    "added": 265,
+    "removed": 9
    },
    "budget": {
-    "added": 170,
-    "removed": 7
+    "added": 280,
+    "removed": 9
    },
    "static": {
-    "hunks_removing_stock_lines": 5
+    "hunks_removing_stock_lines": 7
    },
    "budget_raised": [
     {
@@ -71,6 +86,18 @@
      },
      "why": "inject-dev-wait: +11 -1 lines (the server queues the catch-up before its host sync on the verify; without it the device wait is a no-op on decode steps, the target is already synced); budget by budget_rule",
      "date": "2026-11-28"
+    },
+    {
+     "from": {
+      "added": 170,
+      "removed": 7
+     },
+     "to": {
+      "added": 280,
+      "removed": 9
+     },
+     "why": "output-reserve, ckpt-last (absorb-20261204): +112 -2 lines; budget by budget_rule",
+     "date": "2026-12-04"
     }
    ]
   },
@@ -136,6 +163,34 @@
      "date": "2026-11-29"
     }
    ]
+  },
+  {
+   "name": "state",
+   "title": "what a context keeps between steps: its built graphs",
+   "point": "what a context keeps between steps (b12521's state module, its first feature on this base): the built graphs of llama-context's process_ubatch (a cache of llm_graph_results in its own file, llama-graph-cache) and the backend samplers' inputs those graphs own (llama-graph build_sampling / set_input, llama-sampler)",
+   "patch": "patches/state.patch",
+   "files": [
+    "src/CMakeLists.txt",
+    "src/llama-context.cpp",
+    "src/llama-context.h",
+    "src/llama-graph-cache.cpp",
+    "src/llama-graph-cache.h",
+    "src/llama-graph.cpp",
+    "src/llama-graph.h",
+    "src/llama-sampler.cpp",
+    "src/llama-sampler.h"
+   ],
+   "lines": {
+    "added": 454,
+    "removed": 0
+   },
+   "budget": {
+    "added": 480,
+    "removed": 0
+   },
+   "static": {
+    "hunks_removing_stock_lines": 0
+   }
   }
  ],
  "mods": [
@@ -231,6 +286,88 @@
     {
      "rule": "check",
      "why": "no check switch of its own: 09's GGML_CUDA_EXT_KERNELS_CHECK now compares every live output of a window"
+    }
+   ]
+  },
+  {
+   "name": "graph-variants",
+   "title": "CUDA graphs: one executable per node-property set of a key, exact replay",
+   "module": "kernels",
+   "engine": "llama.cpp",
+   "base": "8e23278c7",
+   "switch": {
+    "kind": "env",
+    "name": "GGML_CUDA_GRAPH_VARIANTS",
+    "on": "16"
+   },
+   "check": {
+    "kind": "env",
+    "name": "GGML_CUDA_GRAPH_VARIANTS_CHECK",
+    "needs": [
+     "GGML_CUDA_GRAPH_VARIANTS"
+    ]
+   },
+   "reads": [],
+   "marker": "GGML_CUDA_GRAPH_VARIANTS",
+   "depends_on": {
+    "apply": [],
+    "run": []
+   },
+   "output": {
+    "label": "untested",
+    "evidence": {
+     "run": "boltbeam-runs/absorb-20261204",
+     "numbers": "Built (H-01, build absorb-h-20261204), not run: count-only identity (switches unset vs the shipped series, each switch on vs off, check modes on) queued as H-02 (public-lcb24, 6 turns) and H-03 (256k session turns 60-62) in the run folder; no timing"
+    }
+   },
+   "exercised_by": "every CUDA graph compute whose node properties differ from the previous call's: speculative verify windows of different row counts, a drafter's alternating passes",
+   "limits": [
+    "N = 2..64 sets per graph key (above 64 = 64; unset, 0 or 1 = stock); the least recently used set beyond N is dropped with its executables",
+    "a set is replayed only when every node's tensor struct and every source's data pointer, shape and strides equal the set's byte for byte: the test stock applies before it replays its one executable",
+    "only on a device with the VMM pool (pool addresses never move); otherwise stock",
+    "stock's warmup holds per set: a new set runs direct, its second sighting captures",
+    "GGML_CUDA_GRAPH_VARIANTS_CHECK=1 compares the properties also when the graph id alone selects a set and aborts on a difference"
+   ],
+   "rule_exceptions": []
+  },
+  {
+   "name": "graph-async-inst",
+   "title": "a CUDA graph set's instantiate runs on a worker; the window runs direct",
+   "module": "kernels",
+   "engine": "llama.cpp",
+   "base": "8e23278c7",
+   "switch": {
+    "kind": "env",
+    "name": "GGML_CUDA_GRAPH_ASYNC_INST",
+    "on": "1"
+   },
+   "check": null,
+   "reads": [],
+   "marker": "GGML_CUDA_GRAPH_ASYNC_INST",
+   "depends_on": {
+    "apply": [],
+    "run": [
+     "graph-variants"
+    ]
+   },
+   "output": {
+    "label": "untested",
+    "evidence": {
+     "run": "boltbeam-runs/absorb-20261204",
+     "numbers": "Built (H-01, build absorb-h-20261204), not run: count-only identity (switches unset vs the shipped series, each switch on vs off, check modes on) queued as H-02 (public-lcb24, 6 turns) and H-03 (256k session turns 60-62) in the run folder; no timing"
+    }
+   },
+   "exercised_by": "the first capture of each graph-variants set (needs GGML_CUDA_GRAPH_VARIANTS)",
+   "limits": [
+    "the capture window runs the graph direct, then records the same launches (not run) and hands the chunks to a worker thread for cudaGraphInstantiate; the set runs direct until the executables are ready, then replays them",
+    "an instantiate error aborts when it is taken (no graphless fallback)",
+    "an update of an existing executable (cudaGraphExecUpdate) stays on the calling thread as stock",
+    "the worker selects the context's physical device (GGML_CUDA_DEVICES mapping) before it instantiates"
+   ],
+   "rule_exceptions": [
+    {
+     "rule": "check",
+     "why": "no check mode: the direct run and the capture are the same node loop with the same arguments; graph-variants' check covers the set selection; reply identity is the evidence"
     }
    ]
   },
@@ -351,6 +488,85 @@
    ]
   },
   {
+   "name": "output-reserve",
+   "title": "output buffer allocated for N rows at once; verify windows never regrow it",
+   "module": "host",
+   "engine": "llama.cpp",
+   "base": "8e23278c7",
+   "switch": {
+    "kind": "env",
+    "name": "LLAMA_OUTPUT_RESERVE_ROWS",
+    "on": "16"
+   },
+   "check": null,
+   "reads": [],
+   "marker": "LLAMA_OUTPUT_RESERVE_ROWS",
+   "depends_on": {
+    "apply": [],
+    "run": []
+   },
+   "output": {
+    "label": "untested",
+    "evidence": {
+     "run": "boltbeam-runs/absorb-20261204",
+     "numbers": "Built (H-01, build absorb-h-20261204), not run: count-only identity (switches unset vs the shipped series, each switch on vs off, check modes on) queued as H-02 (public-lcb24, 6 turns) and H-03 (256k session turns 60-62) in the run folder; no timing"
+    }
+   },
+   "exercised_by": "llama_context::output_reserve on every context: the first allocation and any growth of the host output buffer (logits, embeddings, backend-sampling outputs)",
+   "limits": [
+    "N is capped at n_batch; only the allocation grows: every view keeps stock's size and offset, so the bytes read and written are stock's",
+    "the extra room is N - n_outputs rows of logits (+ embeddings, + backend-sampling logits, probs, candidates when present): 4 B x n_vocab a row of logits, 16 B x n_vocab with backend sampling (derived from output_reserve's layout), host memory (pinned when the device has a host buffer type)",
+    "one load-log line per allocation or growth names the size: the count of growths is read from the log"
+   ],
+   "rule_exceptions": [
+    {
+     "rule": "check",
+     "why": "no check mode: the views are stock's by construction; the growth lines in the log and reply identity against the switch-off build are the evidence"
+    }
+   ]
+  },
+  {
+   "name": "ckpt-last",
+   "title": "only the prompt's last context checkpoint, via a reused page-locked buffer",
+   "module": "host",
+   "engine": "llama.cpp",
+   "base": "8e23278c7",
+   "switch": {
+    "kind": "env",
+    "name": "LLAMA_CKPT_LAST",
+    "on": "1"
+   },
+   "check": {
+    "kind": "env",
+    "name": "LLAMA_CKPT_LAST_CHECK",
+    "needs": [
+     "LLAMA_CKPT_LAST"
+    ]
+   },
+   "reads": [],
+   "marker": "LLAMA_CKPT_LAST",
+   "depends_on": {
+    "apply": [],
+    "run": []
+   },
+   "output": {
+    "label": "untested",
+    "evidence": {
+     "run": "boltbeam-runs/absorb-20261204",
+     "numbers": "Built (H-01, build absorb-h-20261204), not run: count-only identity (switches unset vs the shipped series, each switch on vs off, check modes on) queued as H-02 (public-lcb24, 6 turns) and H-03 (256k session turns 60-62) in the run folder; no timing"
+    }
+   },
+   "exercised_by": "llama-server prompt processing with context checkpoints (models whose memory cannot be rolled back: recurrent, hybrid, SWA)",
+   "limits": [
+    "only the checkpoint before the prompt's last (up to) 4 tokens is created; the stock batch breaks (a user message's start, end - 4 - n_ubatch) are kept, so the ubatches and their arithmetic are stock's",
+    "a later request that diverges from the cached prompt before end - 4 restores an older checkpoint or processes the prompt again: the same reply, slower",
+    "the staging buffer is the first GPU's host buffer type, grown to the largest state (+1/8); without one the copy goes to the vector directly. Up to two evicted checkpoints' vectors are kept for reuse",
+    "LLAMA_CKPT_LAST_CHECK=1 also takes the stock copy of each checkpoint and aborts unless the bytes are equal (a second full state copy per checkpoint)",
+    "a reused vector keeps its earlier capacity, so a checkpoint's reported size can be below the host memory it holds (by at most the largest state); the up to two kept vectors and the staging buffer stay allocated for the server's life; a failed staging allocation turns staging off for the process"
+   ],
+   "rule_exceptions": []
+  },
+  {
    "name": "fattn-bias-vec",
    "title": "indexed-bias attention, 2-N query columns: vec kernel on the stored K/V",
    "module": "attn",
@@ -427,6 +643,49 @@
      "why": "no check mode: reply identity against the switch-off build and test-backend-ops are the evidence (run folder)"
     }
    ]
+  },
+  {
+   "name": "graph-cache",
+   "title": "up to N built graphs of small one-sequence ubatches, reused without a build",
+   "module": "state",
+   "engine": "llama.cpp",
+   "base": "8e23278c7",
+   "switch": {
+    "kind": "env",
+    "name": "LLAMA_GRAPH_CACHE",
+    "on": "8"
+   },
+   "check": {
+    "kind": "env",
+    "name": "LLAMA_GRAPH_CACHE_CHECK",
+    "needs": [
+     "LLAMA_GRAPH_CACHE"
+    ]
+   },
+   "reads": [
+    "LLAMA_GRAPH_CACHE_ROWS"
+   ],
+   "marker": "LLAMA_GRAPH_CACHE",
+   "depends_on": {
+    "apply": [],
+    "run": []
+   },
+   "output": {
+    "label": "untested",
+    "evidence": {
+     "run": "boltbeam-runs/absorb-20261204",
+     "numbers": "Built (H-01, build absorb-h-20261204), not run: count-only identity (switches unset vs the shipped series, each switch on vs off, check modes on) queued as H-02 (public-lcb24, 6 turns) and H-03 (256k session turns 60-62) in the run folder; no timing"
+    }
+   },
+   "exercised_by": "every context's decode of a one-sequence ubatch of 1..LLAMA_GRAPH_CACHE_ROWS (default 16) tokens: decode steps, speculative verify windows of different row counts, a drafter's inject and noise passes (which alternate, so stock rebuilds both every window)",
+   "limits": [
+    "N = 2..64 entries (above 64 = 64; unset, 0 or 1 = stock); each entry keeps a graph context of the stock size (graph_max_nodes), host memory",
+    "validity is llm_graph_result::can_reuse, the contract stock uses to reuse its previous graph; the last allocated entry runs as stock reuse, any other after its tensors (data, buffer, extra, sources, node order, the backends the build pinned) are returned to their as-built state and the scheduler allocates it again",
+    "backend samplers' input tensors (dist, penalties, logit-bias) belong to the graph they were built into and are re-pointed before set_input writes them; a graph with a sampler of another kind that writes inputs is not cached. Without this a cached graph's sampler writes landed in the last-built graph's layout of the compute buffer and clobbered the K/V store indices (an illegal-address fault with -bs)",
+    "off for a context with an eval callback, pipeline parallelism or a MoE host cache, for encoder graphs and for ubatches of more than one sequence; entries are cleared wherever stock resets its previous graphs (scheduler reserve, memory update, optimizer)",
+    "LLAMA_GRAPH_CACHE_CHECK=1: before each compute of a cached graph every SET_ROWS index read from an input tensor is read back and a value outside the destination's rows aborts, naming the tensor (the trap for the clobbered K/V indices)"
+   ],
+   "rule_exceptions": []
   }
  ],
  "parked": [],
@@ -547,6 +806,7 @@
   {
    "id": "port-master-kernels-hook",
    "path": "storage-tmp/port-master-20261128/tree",
+   "at": "85b2256c95f3dd2a35676d605a8052544d59d917",
    "what": "a byte copy (.git left out) of the worktree the port was resolved in (storage-tmp/port-master-20261128/src, 8e23278c7 with the kernels module staged); boltbeam mods apply builds a clone of the base with this patch into boltbeam-engines/llama.cpp/port-master-20261128",
    "contains": "the kernels module (ext-kernels, ext-kernels-window) on 8e23278c7",
    "apply": [
@@ -556,6 +816,7 @@
   {
    "id": "port-master-host",
    "path": "storage-tmp/port-master-host-20261128/tree",
+   "at": "85b2256c95f3dd2a35676d605a8052544d59d917",
    "what": "a byte copy (.git left out) of the worktree the host module was written in (storage-tmp/port-master-host-20261128/src, 8e23278c7 with the kernels and host modules); boltbeam mods apply builds a clone of the base with these patches into boltbeam-engines/llama.cpp/port-master-host-20261128",
    "contains": "the kernels module (ext-kernels, ext-kernels-window) and the host module (spec-draft-early, inject-dev-wait, sched-spin) on 8e23278c7",
    "apply": [
@@ -566,6 +827,7 @@
   {
    "id": "attn-q8-bias-vec",
    "path": "storage-tmp/attn-q8-20261129/tree",
+   "at": "85b2256c95f3dd2a35676d605a8052544d59d917",
    "what": "a byte copy (.git left out) of the worktree the attn module was written in (storage-tmp/attn-q8-20261129/src, 8e23278c7 with the kernels, host and attn modules); boltbeam mods apply builds a clone of the base with these patches into boltbeam-engines/llama.cpp/attn-q8-20261129",
    "contains": "the kernels module (ext-kernels, ext-kernels-window), the host module (spec-draft-early, inject-dev-wait, sched-spin) and the attn module (fattn-bias-vec, tile-q8) on 8e23278c7",
    "apply": [

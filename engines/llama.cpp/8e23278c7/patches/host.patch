@@ -158,7 +158,7 @@ index 949114f35..5d07266a5 100644
  void common_speculative_accept(common_speculative * spec, llama_seq_id, uint16_t n_accepted);
  
 diff --git a/ggml/src/ggml-cuda/ggml-cuda.cu b/ggml/src/ggml-cuda/ggml-cuda.cu
-index b6803556d..5a3f9889f 100644
+index 3c3d1dfd0..bf11fb754 100644
 --- a/ggml/src/ggml-cuda/ggml-cuda.cu
 +++ b/ggml/src/ggml-cuda/ggml-cuda.cu
 @@ -462,7 +462,9 @@ static ggml_cuda_device_info ggml_cuda_init() {
@@ -173,7 +173,7 @@ index b6803556d..5a3f9889f 100644
              CUDA_CHECK(cudaSetDeviceFlags(cudaDeviceScheduleSpin));
          }
 diff --git a/src/llama-context.cpp b/src/llama-context.cpp
-index 35308bf3e..809b41807 100644
+index 35308bf3e..8e8018bea 100644
 --- a/src/llama-context.cpp
 +++ b/src/llama-context.cpp
 @@ -2321,7 +2321,13 @@ int llama_context::decode(const llama_batch_ext & batch_inp) {
@@ -191,11 +191,100 @@ index 35308bf3e..809b41807 100644
              // wait on the host: a device-side wait would stall our queue for the whole target batch,
              // which trips the Metal command buffer timeout on long prompts
              ggml_backend_event_synchronize(inject_src->ev_layer_inp_written.get());
+@@ -2679,9 +2685,26 @@ uint32_t llama_context::output_reserve(int32_t n_outputs) {
+         (logits.size + embd.size + embd_nextn.size + embd_layer_inp_float_count + backend_float_count) * sizeof(float) +
+         (                                                                         backend_token_count) * sizeof(llama_token);
+ 
++    // host mod output-reserve: LLAMA_OUTPUT_RESERVE_ROWS=N allocates room for N output rows (at most n_batch) at the
++    // first allocation and at any growth, so a decode that outputs more rows than any before (a speculative verify of
++    // 2, 3, ... rows) does not synchronize, free, pin and clear a new buffer; every view below keeps stock's size and offset
++    static const int64_t reserve_rows = [] { const char * v = getenv("LLAMA_OUTPUT_RESERVE_ROWS"); return v ? atoll(v) : 0; }();
++    size_t alloc_size = new_size;
++    if (std::min<int64_t>(reserve_rows, n_batch) > n_outputs_max) {
++        const size_t per_row =
++            ((has_logits ? n_vocab : 0) + (has_embd ? n_embd_out : 0) + (has_sampling ? 2*n_vocab : 0) +
++             (has_embd_nextn && cparams.embeddings_nextn_masked ? n_embd_out : 0)) * sizeof(float) +
++            (has_sampling ? 1 + n_vocab : 0) * sizeof(llama_token);
++        alloc_size += (size_t) (std::min<int64_t>(reserve_rows, n_batch) - n_outputs_max) * per_row;
++    }
++
+     // alloc only when more than the current capacity is required
+     // TODO: also consider shrinking the buffer
+     if (!buf_output || prev_size < new_size) {
++        if (reserve_rows > 0) {
++            LLAMA_LOG_INFO("%s: output buffer %s: %.2f MiB for %" PRId64 " rows (LLAMA_OUTPUT_RESERVE_ROWS=%" PRId64 ")\n", __func__,
++                    buf_output ? "grows" : "allocated", alloc_size / 1024.0 / 1024.0, n_outputs_max, reserve_rows);
++        }
+         if (buf_output) {
+ #ifndef NDEBUG
+             // This doesn't happen often, but may be annoying in some cases (like the HellaSwag benchmark)
+@@ -2706,7 +2729,7 @@ uint32_t llama_context::output_reserve(int32_t n_outputs) {
+         if (output_dev_host_buft) {
+             buft = output_dev_host_buft;
+         }
+-        buf_output.reset(ggml_backend_buft_alloc_buffer(buft, new_size));
++        buf_output.reset(ggml_backend_buft_alloc_buffer(buft, alloc_size));
+         if (buf_output == nullptr) {
+             LLAMA_LOG_ERROR("%s: failed to allocate output buffer of size %.2f MiB\n", __func__, new_size / (1024.0 * 1024.0));
+             return 0;
 diff --git a/tools/server/server-context.cpp b/tools/server/server-context.cpp
-index a9040260c..d27b0f6e5 100644
+index a9040260c..33a84b213 100644
 --- a/tools/server/server-context.cpp
 +++ b/tools/server/server-context.cpp
-@@ -309,6 +309,7 @@ struct server_slot {
+@@ -27,6 +27,7 @@
+ #include <algorithm>
+ #include <cstddef>
+ #include <cinttypes>
++#include <cstring>
+ #include <deque>
+ #include <exception>
+ #include <memory>
+@@ -46,6 +47,44 @@
+ 
+ constexpr int HTTP_POLLING_SECONDS = 1;
+ 
++// host mod ckpt-last: LLAMA_CKPT_LAST=1 creates only the prompt's last context checkpoint (end - 4, the one a growing
++// conversation restores), copies its target state through one reused page-locked staging buffer into a reused vector (an
++// evicted checkpoint's), and keeps every stock batch break, so the prompt's ubatches are stock's.
++// LLAMA_CKPT_LAST_CHECK=1 also takes the stock copy of each such checkpoint and aborts unless the bytes are equal.
++static int server_ckpt_last_env(const char * name) {
++    const char * v = getenv(name);
++    return v != nullptr ? atoi(v) : 0;
++}
++static bool server_ckpt_last() {
++    static const bool on = server_ckpt_last_env("LLAMA_CKPT_LAST") != 0;
++    return on;
++}
++
++// the reused page-locked staging buffer (the first GPU's host buffer type), grown to the largest state seen; nullptr
++// without such a buffer type or when the allocation fails (the copy then goes straight to the vector)
++static uint8_t * server_ckpt_staging(size_t size) {
++    static ggml_backend_buffer_t buf = nullptr;
++    static bool failed = false;
++    if (failed) {
++        return nullptr;
++    }
++    if (buf != nullptr && ggml_backend_buffer_get_size(buf) >= size) {
++        return (uint8_t *) ggml_backend_buffer_get_base(buf);
++    }
++    ggml_backend_dev_t dev = ggml_backend_dev_by_type(GGML_BACKEND_DEVICE_TYPE_GPU);
++    ggml_backend_buffer_type_t buft = dev ? ggml_backend_dev_host_buffer_type(dev) : nullptr;
++    if (buf != nullptr) {
++        ggml_backend_buffer_free(buf);
++    }
++    buf = buft ? ggml_backend_buft_alloc_buffer(buft, size + size / 8) : nullptr;
++    if (buf == nullptr) {
++        failed = true;
++        SRV_WRN("LLAMA_CKPT_LAST: no page-locked staging of %.1f MiB; checkpoints copy to pageable memory\n", size / 1048576.0);
++        return nullptr;
++    }
++    return (uint8_t *) ggml_backend_buffer_get_base(buf);
++}
++
+ static common_speculative_output_limits server_output_limits(const common_params & params) {
+     if (!params.mmproj.path.empty()) {
+         const auto mcaps = mtmd_get_cap_from_file(params.mmproj.path.c_str());
+@@ -309,6 +348,7 @@ struct server_slot {
      common_prompt_checkpoint spec_ckpt;
      bool spec_is_replay = false;
      std::mt19937 spec_synth_rng;
@@ -203,7 +292,7 @@ index a9040260c..d27b0f6e5 100644
  
      // TODO: move members that belong to the task (such as `generated`, `has_new_line`) to task_results_state
      //       see https://github.com/ggml-org/llama.cpp/pull/18283#issuecomment-3710175837
-@@ -448,6 +449,11 @@ struct server_slot {
+@@ -448,6 +488,11 @@ struct server_slot {
          n_sent_text    = 0;
  
          if (can_speculate()) {
@@ -215,7 +304,7 @@ index a9040260c..d27b0f6e5 100644
              spec_draft.clear();
              spec_i_batch.clear();
              spec_ckpt.clear();
-@@ -1126,6 +1132,8 @@ private:
+@@ -1126,6 +1171,8 @@ private:
      std::vector<server_slot> slots;
  
      int trace = 0;        // env: LLAMA_TRACE
@@ -224,7 +313,7 @@ index a9040260c..d27b0f6e5 100644
      int slots_debug = 0;  // env: LLAMA_SERVER_SLOTS_DEBUG
      int slots_n_diff = 0; // env: LLAMA_SERVER_SLOTS_N_DIFF
  
-@@ -1580,6 +1588,11 @@ private:
+@@ -1580,6 +1627,11 @@ private:
          }
  
          {
@@ -236,7 +325,91 @@ index a9040260c..d27b0f6e5 100644
              const char * LLAMA_TRACE = getenv("LLAMA_TRACE");
              trace = LLAMA_TRACE ? atoi(LLAMA_TRACE) : 0;
  
-@@ -3836,6 +3849,13 @@ private:
+@@ -2692,6 +2744,22 @@ private:
+         return true;
+     }
+ 
++    // LLAMA_CKPT_LAST: target-state vectors of evicted checkpoints, reused by the next checkpoint (pages already in)
++    std::vector<common_state_data> ckpt_spare;
++
++    // keeps an evicted checkpoint's target vector when no one else holds the checkpoint (created non-const by
++    // create_checkpoint's make_shared, so taking its vector through the const view is defined)
++    void ckpt_keep_spare(const std::shared_ptr<const common_prompt_checkpoint> & c) {
++        if (!server_ckpt_last() || !c || c.use_count() != 1 || ckpt_spare.size() >= 2) {
++            return;
++        }
++        auto & ck = const_cast<common_prompt_checkpoint &>(*c);
++        if (ck.data_tgt.capacity() > 0) {
++            ckpt_spare.push_back(std::move(ck.data_tgt));
++            ck.data_tgt.clear();
++        }
++    }
++
+     // n_tokens_cur: the number of tokens added to the batch for the current slot
+     void create_checkpoint(server_slot & slot, const int64_t n_tokens_cur, llama_pos pos_min, llama_pos pos_max) {
+         const int id_task = slot.task->id;
+@@ -2708,6 +2776,7 @@ private:
+                 SLT_TRC(slot, "erasing context checkpoint too close to an earlier one (pos_min = %d, pos_max = %d, n_tokens = %" PRId64 ", size = %.3f MiB)\n",
+                         cur.pos_min, cur.pos_max, cur.n_tokens, (float) cur.size() / 1024 / 1024);
+ 
++                ckpt_keep_spare(*it);
+                 it = slot.prompt.checkpoints.erase(it);
+                 continue;
+             }
+@@ -2723,6 +2792,7 @@ private:
+             SLT_WRN(slot, "erasing old context checkpoint (pos_min = %d, pos_max = %d, n_tokens = %" PRId64 ", size = %.3f MiB)\n",
+                     cur.pos_min, cur.pos_max, cur.n_tokens, (float) cur.size() / 1024 / 1024);
+ 
++            ckpt_keep_spare(slot.prompt.checkpoints.front());
+             slot.prompt.checkpoints.erase(slot.prompt.checkpoints.begin());
+         }
+ 
+@@ -2732,6 +2802,7 @@ private:
+             for (auto it = slot.prompt.checkpoints.begin(); it != slot.prompt.checkpoints.end(); ) {
+                 if ((*it)->n_tokens == n_tokens_new) {
+                     SLT_TRC(slot, "superseding context checkpoint at n_tokens = %" PRId64 "\n", (*it)->n_tokens);
++                    ckpt_keep_spare(*it);
+                     it = slot.prompt.checkpoints.erase(it);
+                 } else {
+                     ++it;
+@@ -2749,7 +2820,35 @@ private:
+         //       this is not true for SWA models: https://github.com/ggml-org/llama.cpp/pull/24411#issuecomment-4677983225
+         cur.update_pos(slot.prompt.n_tokens() - n_tokens_cur, pos_min, pos_max);
+ 
+-        cur.update_tgt(ctx_tgt, slot.id, LLAMA_STATE_SEQ_FLAGS_PARTIAL_ONLY);
++        if (server_ckpt_last() && ctx_tgt != nullptr) {
++            // LLAMA_CKPT_LAST: the same bytes as update_tgt, through the staging buffer into a reused vector
++            const size_t sz = llama_state_seq_get_size_ext(ctx_tgt, slot.id, LLAMA_STATE_SEQ_FLAGS_PARTIAL_ONLY);
++            if (!ckpt_spare.empty()) {
++                cur.data_tgt = std::move(ckpt_spare.back());
++                ckpt_spare.pop_back();
++            }
++            cur.data_tgt.resize(sz);
++            uint8_t * stage = server_ckpt_staging(sz);
++            const size_t n = llama_state_seq_get_data_ext(ctx_tgt, stage ? stage : cur.data_tgt.data(), sz, slot.id,
++                    LLAMA_STATE_SEQ_FLAGS_PARTIAL_ONLY);
++            if (n != sz) {
++                GGML_ABORT("checkpoint size mismatch: expected %zu, got %zu\n", sz, n);
++            }
++            if (stage) {
++                memcpy(cur.data_tgt.data(), stage, sz);
++            }
++            static const bool check = server_ckpt_last_env("LLAMA_CKPT_LAST_CHECK") != 0;
++            if (check) {
++                common_prompt_checkpoint ref;
++                ref.update_tgt(ctx_tgt, slot.id, LLAMA_STATE_SEQ_FLAGS_PARTIAL_ONLY);
++                if (ref.data_tgt.size() != sz || memcmp(ref.data_tgt.data(), cur.data_tgt.data(), sz) != 0) {
++                    GGML_ABORT("LLAMA_CKPT_LAST_CHECK: checkpoint at n_tokens = %" PRId64 " differs from the stock copy", cur.n_tokens);
++                }
++                SLT_INF(slot, "LLAMA_CKPT_LAST_CHECK: checkpoint at n_tokens = %" PRId64 ": %zu bytes equal to the stock copy\n", cur.n_tokens, sz);
++            }
++        } else {
++            cur.update_tgt(ctx_tgt, slot.id, LLAMA_STATE_SEQ_FLAGS_PARTIAL_ONLY);
++        }
+         cur.update_dft(ctx_dft, slot.id, LLAMA_STATE_SEQ_FLAGS_PARTIAL_ONLY);
+         // stash the draft's speculative state with the checkpoint
+         common_speculative_get_state(spec.get(), slot.id, cur.data_spec);
+@@ -3836,6 +3935,13 @@ private:
  
              generating.push_back(&slot);
  
@@ -250,7 +423,21 @@ index a9040260c..d27b0f6e5 100644
              if (spec) {
                  common_speculative_get_draft_params(spec.get(), slot.id).drafting = false;
  
-@@ -4659,8 +4679,15 @@ private:
+@@ -4546,6 +4652,13 @@ private:
+                             slot.prompt.checkpoints.empty() ||
+                             is_last_user_message || near_prompt_end ||
+                             n_tokens_start > slot.prompt.checkpoints.back()->n_tokens + params_base.checkpoint_min_step);
++
++                    // LLAMA_CKPT_LAST: only the batch of the prompt's last (up to) 4 tokens takes a checkpoint (at end - 4);
++                    // the batch breaks above stay stock's. A request that diverges before end - 4 restores an older
++                    // checkpoint or re-processes the prompt (the same reply, slower)
++                    if (server_ckpt_last()) {
++                        do_checkpoint = do_checkpoint && slot.prompt.n_tokens() == slot.task->n_tokens() && n_tokens_cur <= 4;
++                    }
+                     SLT_DBG(slot, "main/do_checkpoint = %s, pos_min = %d, pos_max = %d\n", do_checkpoint ? "yes" : "no", pos_min, pos_max);
+ 
+                     // note: we create the checkpoint before calling llama_decode(), so the current batch is not
+@@ -4659,8 +4772,15 @@ private:
          // yield to the queue, so we can still handle metrics tasks while decoding
          // note: the sync is done here too, so that the wait is also covered by the yield
          int ret = 0;
@@ -266,7 +453,7 @@ index a9040260c..d27b0f6e5 100644
              if (ret == 0 && has_output) {
                  llama_synchronize(ctx_tgt);
              }
-@@ -4725,7 +4752,7 @@ private:
+@@ -4725,7 +4845,7 @@ private:
          if (spec) {
              bool ok = true;
              queue_tasks.yield_to_queue([&]() {
@@ -275,7 +462,7 @@ index a9040260c..d27b0f6e5 100644
              });
  
              if (!ok) {
-@@ -5003,6 +5030,37 @@ private:
+@@ -5003,6 +5123,37 @@ private:
  
              slot.mem.seq_rm(slot.id, slot.prompt.tokens.pos_next(), -1);
  

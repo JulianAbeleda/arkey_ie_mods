@@ -4,13 +4,22 @@
  "margin_rule": "cap = measured + ceil(measured / series mods): room for one more average mod, from set {measured, mods}. In a folder with modules the metrics are measured on the module patches and mods counts the feature rows",
  "caps": {
   "total_lines": {
-   "cap": 1569,
+   "cap": 2175,
    "set": {
     "measured": 1046,
     "mods": 2,
     "date": "2026-11-28"
    },
-   "raised": []
+   "raised": [
+    {
+     "from": 1569,
+     "to": 2175,
+     "measured": 2175,
+     "why": "absorb-20261204 host pieces: kernels module +234 -1 (graph-variants, graph-async-inst: CUDA graph executables per node-property set, worker instantiate), host module +112 -2 (output-reserve, ckpt-last), state module (b12521's category, first feature on this base) +454 (graph-cache: built graphs kept per context in their own file, sampler inputs bound per graph, K/V index trap); each off by default; adversarial review cuts taken (worker device mapping, scheduler table inserts)",
+     "date": "2026-12-04",
+     "approved": "Owner-approved 2026-11-21"
+    }
+   ]
   },
   "mods_per_file": {
    "cap": 2,

@@ -564,20 +564,21 @@
    ],
    "output": "untested",
    "patch": "engines/llama.cpp/8e23278c7/patches/kernels.patch",
-   "sha256": "603293cccba9ec5fa8fbbba76e8630810efb06f7f68ea2720f39a506109d619a",
+   "sha256": "19cedd5cecb67777fd4167c05e14bfb6c44f7a2aaf7ab56202a6866ee5bfea5b",
    "lines": {
-    "added": 1032,
-    "removed": 14
+    "added": 1266,
+    "removed": 15
    },
    "budget": {
-    "added": 1090,
-    "removed": 14
+    "added": 1330,
+    "removed": 15
    },
    "files": [
     "ggml/src/ggml-cuda/CMakeLists.txt",
     "ggml/src/ggml-cuda/ext-kernels.cpp",
     "ggml/src/ggml-cuda/ext-src1q.cuh",
     "ggml/src/ggml-cuda/ggml-cuda.cu",
+    "ggml/src/ggml-cuda/graph.cuh",
     "ggml/src/ggml-cuda/mmq-few.cu",
     "ggml/src/ggml-cuda/mmvq.cu"
    ],
@@ -612,20 +613,21 @@
    ],
    "output": "untested",
    "patch": "engines/llama.cpp/8e23278c7/patches/kernels.patch",
-   "sha256": "603293cccba9ec5fa8fbbba76e8630810efb06f7f68ea2720f39a506109d619a",
+   "sha256": "19cedd5cecb67777fd4167c05e14bfb6c44f7a2aaf7ab56202a6866ee5bfea5b",
    "lines": {
-    "added": 1032,
-    "removed": 14
+    "added": 1266,
+    "removed": 15
    },
    "budget": {
-    "added": 1090,
-    "removed": 14
+    "added": 1330,
+    "removed": 15
    },
    "files": [
     "ggml/src/ggml-cuda/CMakeLists.txt",
     "ggml/src/ggml-cuda/ext-kernels.cpp",
     "ggml/src/ggml-cuda/ext-src1q.cuh",
     "ggml/src/ggml-cuda/ggml-cuda.cu",
+    "ggml/src/ggml-cuda/graph.cuh",
     "ggml/src/ggml-cuda/mmq-few.cu",
     "ggml/src/ggml-cuda/mmvq.cu"
    ],
@@ -642,13 +644,123 @@
    "module": "kernels"
   },
   {
+   "id": "llama.cpp/8e23278c7/graph-variants",
+   "engine": "llama.cpp",
+   "version": "8e23278c7",
+   "name": "graph-variants",
+   "title": "CUDA graphs: one executable per node-property set of a key, exact replay",
+   "state": "series",
+   "order": 3,
+   "applier": "git_apply",
+   "base": {
+    "kind": "git_commit",
+    "commit": "8e23278c7c36f4429fb237467d50e2935a91e655"
+   },
+   "switch": {
+    "kind": "env",
+    "name": "GGML_CUDA_GRAPH_VARIANTS",
+    "on": "16"
+   },
+   "switch_null_why": null,
+   "check": "GGML_CUDA_GRAPH_VARIANTS_CHECK",
+   "check_needs": [
+    "GGML_CUDA_GRAPH_VARIANTS"
+   ],
+   "marker": "GGML_CUDA_GRAPH_VARIANTS",
+   "knobs": [
+    "GGML_CUDA_GRAPH_VARIANTS"
+   ],
+   "output": "untested",
+   "patch": "engines/llama.cpp/8e23278c7/patches/kernels.patch",
+   "sha256": "19cedd5cecb67777fd4167c05e14bfb6c44f7a2aaf7ab56202a6866ee5bfea5b",
+   "lines": {
+    "added": 1266,
+    "removed": 15
+   },
+   "budget": {
+    "added": 1330,
+    "removed": 15
+   },
+   "files": [
+    "ggml/src/ggml-cuda/CMakeLists.txt",
+    "ggml/src/ggml-cuda/ext-kernels.cpp",
+    "ggml/src/ggml-cuda/ext-src1q.cuh",
+    "ggml/src/ggml-cuda/ggml-cuda.cu",
+    "ggml/src/ggml-cuda/graph.cuh",
+    "ggml/src/ggml-cuda/mmq-few.cu",
+    "ggml/src/ggml-cuda/mmvq.cu"
+   ],
+   "depends_on": {
+    "apply": [],
+    "run": []
+   },
+   "rule_exceptions": [],
+   "module": "kernels"
+  },
+  {
+   "id": "llama.cpp/8e23278c7/graph-async-inst",
+   "engine": "llama.cpp",
+   "version": "8e23278c7",
+   "name": "graph-async-inst",
+   "title": "a CUDA graph set's instantiate runs on a worker; the window runs direct",
+   "state": "series",
+   "order": 4,
+   "applier": "git_apply",
+   "base": {
+    "kind": "git_commit",
+    "commit": "8e23278c7c36f4429fb237467d50e2935a91e655"
+   },
+   "switch": {
+    "kind": "env",
+    "name": "GGML_CUDA_GRAPH_ASYNC_INST",
+    "on": "1"
+   },
+   "switch_null_why": null,
+   "check": null,
+   "check_needs": [],
+   "marker": "GGML_CUDA_GRAPH_ASYNC_INST",
+   "knobs": [
+    "GGML_CUDA_GRAPH_ASYNC_INST"
+   ],
+   "output": "untested",
+   "patch": "engines/llama.cpp/8e23278c7/patches/kernels.patch",
+   "sha256": "19cedd5cecb67777fd4167c05e14bfb6c44f7a2aaf7ab56202a6866ee5bfea5b",
+   "lines": {
+    "added": 1266,
+    "removed": 15
+   },
+   "budget": {
+    "added": 1330,
+    "removed": 15
+   },
+   "files": [
+    "ggml/src/ggml-cuda/CMakeLists.txt",
+    "ggml/src/ggml-cuda/ext-kernels.cpp",
+    "ggml/src/ggml-cuda/ext-src1q.cuh",
+    "ggml/src/ggml-cuda/ggml-cuda.cu",
+    "ggml/src/ggml-cuda/graph.cuh",
+    "ggml/src/ggml-cuda/mmq-few.cu",
+    "ggml/src/ggml-cuda/mmvq.cu"
+   ],
+   "depends_on": {
+    "apply": [],
+    "run": [
+     "graph-variants"
+    ]
+   },
+   "rule_exceptions": [
+    "check"
+   ],
+   "module": "kernels"
+  },
+  {
    "id": "llama.cpp/8e23278c7/spec-draft-early",
    "engine": "llama.cpp",
    "version": "8e23278c7",
    "name": "spec-draft-early",
    "title": "the server launches the next draft pass before it sends the accepted tokens",
    "state": "series",
-   "order": 3,
+   "order": 5,
    "applier": "git_apply",
    "base": {
     "kind": "git_commit",
@@ -668,14 +780,14 @@
    ],
    "output": "untested",
    "patch": "engines/llama.cpp/8e23278c7/patches/host.patch",
-   "sha256": "81edf3e83de5ae39747773c7e713123d6dd87e2d3b2d027537afebc32342ec1b",
+   "sha256": "ab23a599afb12ef228aea0bf9a35b6668cf48b00f98a730b45f093b7bbf7bdce",
    "lines": {
-    "added": 153,
-    "removed": 7
+    "added": 265,
+    "removed": 9
    },
    "budget": {
-    "added": 170,
-    "removed": 7
+    "added": 280,
+    "removed": 9
    },
    "files": [
     "common/speculative.cpp",
@@ -700,7 +812,7 @@
    "name": "inject-dev-wait",
    "title": "the catch-up is queued before the host waits on the verify (device wait)",
    "state": "series",
-   "order": 4,
+   "order": 6,
    "applier": "git_apply",
    "base": {
     "kind": "git_commit",
@@ -720,14 +832,14 @@
    ],
    "output": "untested",
    "patch": "engines/llama.cpp/8e23278c7/patches/host.patch",
-   "sha256": "81edf3e83de5ae39747773c7e713123d6dd87e2d3b2d027537afebc32342ec1b",
+   "sha256": "ab23a599afb12ef228aea0bf9a35b6668cf48b00f98a730b45f093b7bbf7bdce",
    "lines": {
-    "added": 153,
-    "removed": 7
+    "added": 265,
+    "removed": 9
    },
    "budget": {
-    "added": 170,
-    "removed": 7
+    "added": 280,
+    "removed": 9
    },
    "files": [
     "common/speculative.cpp",
@@ -752,7 +864,7 @@
    "name": "sched-spin",
    "title": "CUDA devices spin on syncs (cudaDeviceScheduleSpin) on every compute capability",
    "state": "series",
-   "order": 5,
+   "order": 7,
    "applier": "git_apply",
    "base": {
     "kind": "git_commit",
@@ -772,14 +884,14 @@
    ],
    "output": "untested",
    "patch": "engines/llama.cpp/8e23278c7/patches/host.patch",
-   "sha256": "81edf3e83de5ae39747773c7e713123d6dd87e2d3b2d027537afebc32342ec1b",
+   "sha256": "ab23a599afb12ef228aea0bf9a35b6668cf48b00f98a730b45f093b7bbf7bdce",
    "lines": {
-    "added": 153,
-    "removed": 7
+    "added": 265,
+    "removed": 9
    },
    "budget": {
-    "added": 170,
-    "removed": 7
+    "added": 280,
+    "removed": 9
    },
    "files": [
     "common/speculative.cpp",
@@ -798,13 +910,117 @@
    "module": "host"
   },
   {
+   "id": "llama.cpp/8e23278c7/output-reserve",
+   "engine": "llama.cpp",
+   "version": "8e23278c7",
+   "name": "output-reserve",
+   "title": "output buffer allocated for N rows at once; verify windows never regrow it",
+   "state": "series",
+   "order": 8,
+   "applier": "git_apply",
+   "base": {
+    "kind": "git_commit",
+    "commit": "8e23278c7c36f4429fb237467d50e2935a91e655"
+   },
+   "switch": {
+    "kind": "env",
+    "name": "LLAMA_OUTPUT_RESERVE_ROWS",
+    "on": "16"
+   },
+   "switch_null_why": null,
+   "check": null,
+   "check_needs": [],
+   "marker": "LLAMA_OUTPUT_RESERVE_ROWS",
+   "knobs": [
+    "LLAMA_OUTPUT_RESERVE_ROWS"
+   ],
+   "output": "untested",
+   "patch": "engines/llama.cpp/8e23278c7/patches/host.patch",
+   "sha256": "ab23a599afb12ef228aea0bf9a35b6668cf48b00f98a730b45f093b7bbf7bdce",
+   "lines": {
+    "added": 265,
+    "removed": 9
+   },
+   "budget": {
+    "added": 280,
+    "removed": 9
+   },
+   "files": [
+    "common/speculative.cpp",
+    "common/speculative.h",
+    "ggml/src/ggml-cuda/ggml-cuda.cu",
+    "src/llama-context.cpp",
+    "tools/server/server-context.cpp"
+   ],
+   "depends_on": {
+    "apply": [],
+    "run": []
+   },
+   "rule_exceptions": [
+    "check"
+   ],
+   "module": "host"
+  },
+  {
+   "id": "llama.cpp/8e23278c7/ckpt-last",
+   "engine": "llama.cpp",
+   "version": "8e23278c7",
+   "name": "ckpt-last",
+   "title": "only the prompt's last context checkpoint, via a reused page-locked buffer",
+   "state": "series",
+   "order": 9,
+   "applier": "git_apply",
+   "base": {
+    "kind": "git_commit",
+    "commit": "8e23278c7c36f4429fb237467d50e2935a91e655"
+   },
+   "switch": {
+    "kind": "env",
+    "name": "LLAMA_CKPT_LAST",
+    "on": "1"
+   },
+   "switch_null_why": null,
+   "check": "LLAMA_CKPT_LAST_CHECK",
+   "check_needs": [
+    "LLAMA_CKPT_LAST"
+   ],
+   "marker": "LLAMA_CKPT_LAST",
+   "knobs": [
+    "LLAMA_CKPT_LAST"
+   ],
+   "output": "untested",
+   "patch": "engines/llama.cpp/8e23278c7/patches/host.patch",
+   "sha256": "ab23a599afb12ef228aea0bf9a35b6668cf48b00f98a730b45f093b7bbf7bdce",
+   "lines": {
+    "added": 265,
+    "removed": 9
+   },
+   "budget": {
+    "added": 280,
+    "removed": 9
+   },
+   "files": [
+    "common/speculative.cpp",
+    "common/speculative.h",
+    "ggml/src/ggml-cuda/ggml-cuda.cu",
+    "src/llama-context.cpp",
+    "tools/server/server-context.cpp"
+   ],
+   "depends_on": {
+    "apply": [],
+    "run": []
+   },
+   "rule_exceptions": [],
+   "module": "host"
+  },
+  {
    "id": "llama.cpp/8e23278c7/fattn-bias-vec",
    "engine": "llama.cpp",
    "version": "8e23278c7",
    "name": "fattn-bias-vec",
    "title": "indexed-bias attention, 2-N query columns: vec kernel on the stored K/V",
    "state": "series",
-   "order": 6,
+   "order": 10,
    "applier": "git_apply",
    "base": {
     "kind": "git_commit",
@@ -857,7 +1073,7 @@
    "name": "tile-q8",
    "title": "indexed-bias tile attention reads q8_0 K/V in its tile load, no f16 copy",
    "state": "series",
-   "order": 7,
+   "order": 11,
    "applier": "git_apply",
    "base": {
     "kind": "git_commit",
@@ -902,6 +1118,63 @@
     "check"
    ],
    "module": "attn"
+  },
+  {
+   "id": "llama.cpp/8e23278c7/graph-cache",
+   "engine": "llama.cpp",
+   "version": "8e23278c7",
+   "name": "graph-cache",
+   "title": "up to N built graphs of small one-sequence ubatches, reused without a build",
+   "state": "series",
+   "order": 12,
+   "applier": "git_apply",
+   "base": {
+    "kind": "git_commit",
+    "commit": "8e23278c7c36f4429fb237467d50e2935a91e655"
+   },
+   "switch": {
+    "kind": "env",
+    "name": "LLAMA_GRAPH_CACHE",
+    "on": "8"
+   },
+   "switch_null_why": null,
+   "check": "LLAMA_GRAPH_CACHE_CHECK",
+   "check_needs": [
+    "LLAMA_GRAPH_CACHE"
+   ],
+   "marker": "LLAMA_GRAPH_CACHE",
+   "knobs": [
+    "LLAMA_GRAPH_CACHE",
+    "LLAMA_GRAPH_CACHE_ROWS"
+   ],
+   "output": "untested",
+   "patch": "engines/llama.cpp/8e23278c7/patches/state.patch",
+   "sha256": "2f9b9bf1fab119ac75c5c319adca778ef3cf0e5421cd17024528872f3a4d3e28",
+   "lines": {
+    "added": 454,
+    "removed": 0
+   },
+   "budget": {
+    "added": 480,
+    "removed": 0
+   },
+   "files": [
+    "src/CMakeLists.txt",
+    "src/llama-context.cpp",
+    "src/llama-context.h",
+    "src/llama-graph-cache.cpp",
+    "src/llama-graph-cache.h",
+    "src/llama-graph.cpp",
+    "src/llama-graph.h",
+    "src/llama-sampler.cpp",
+    "src/llama-sampler.h"
+   ],
+   "depends_on": {
+    "apply": [],
+    "run": []
+   },
+   "rule_exceptions": [],
+   "module": "state"
   },
   {
    "id": "llama.cpp/b12521/sparse-direct",

@@ -1,0 +1,617 @@
+diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
+index 426c48741..5764cc6a7 100644
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -18,6 +18,7 @@ set(LLAMA_CORE_SOURCES
+     llama-cparams.cpp
+     llama-grammar.cpp
+     llama-graph.cpp
++    llama-graph-cache.cpp
+     llama-hparams.cpp
+     llama-impl.cpp
+     llama-io.cpp
+diff --git a/src/llama-context.cpp b/src/llama-context.cpp
+index 35308bf3e..4a2cb527c 100644
+--- a/src/llama-context.cpp
++++ b/src/llama-context.cpp
+@@ -3,6 +3,7 @@
+ #include "ggml.h"
+ #include "llama-arch.h"
+ #include "llama-graph.h"
++#include "llama-graph-cache.h"
+ #include "llama-impl.h"
+ #include "llama-batch.h"
+ #include "llama-io.h"
+@@ -471,6 +472,9 @@ llama_context::llama_context(
+         for (auto & res : gf_res_prev) {
+             res = std::make_unique<llm_graph_result>(max_nodes);
+         }
++        if (const int n = llama_graph_cache::n_entries_env(); n > 0) {
++            graph_cache = std::make_unique<llama_graph_cache>(n, max_nodes);   // graphs mod
++        }
+     }
+ 
+     if (!hparams.vocab_only) {
+@@ -823,6 +827,9 @@ void llama_context::sched_reserve() {
+         res->set_max_nodes(max_nodes);
+         res->reset();
+     }
++    if (graph_cache) {
++        graph_cache->set_max_nodes(max_nodes);   // graphs mod
++    }
+ 
+     sched_new({
+         /*.max_nodes  =*/ max_nodes,
+@@ -1071,6 +1078,9 @@ bool llama_context::memory_update(bool optimize) {
+             res->reset();
+         }
+         gf_res_prev_active = nullptr;
++        if (graph_cache) {
++            graph_cache->clear();   // graphs mod
++        }
+ 
+         if (!mctx->apply()) {
+             LLAMA_LOG_ERROR("%s: failed to apply memory update\n", __func__);
+@@ -1834,6 +1844,12 @@ llm_graph_result * llama_context::process_ubatch(const llama_ubatch & ubatch, ll
+     auto * res = get_gf_res_prev();
+     auto * gf  = res->get_gf();
+ 
++    // graphs mod (LLAMA_GRAPH_CACHE): a cached graph valid for this ubatch, else a build into a cache entry
++    if (graph_cache && !graph_reuse_disable && !cparams.pipeline_parallel && !moe_cache && !cparams.cb_eval &&
++            gtype != LLM_GRAPH_TYPE_ENCODER && graph_cache->eligible(ubatch)) {
++        return process_ubatch_cached(ubatch, gtype, mctx, ret);
++    }
++
+     // the new graph parameters
+     // in order to correctly reuse a graph, it's full topology has to be uniquely determined by these parameters
+     const auto gparams = graph_params(res, ubatch, mctx, gtype);
+@@ -1892,6 +1908,58 @@ llm_graph_result * llama_context::process_ubatch(const llama_ubatch & ubatch, ll
+     return res;
+ }
+ 
++// graphs mod (LLAMA_GRAPH_CACHE): process_ubatch with the graph cache (llama-graph-cache.h); the memory context is applied
++llm_graph_result * llama_context::process_ubatch_cached(const llama_ubatch & ubatch, llm_graph_type gtype, llama_memory_context_i * mctx, ggml_status & ret) {
++    auto gparams = graph_params(nullptr, ubatch, mctx, gtype);
++
++    llm_graph_result * res = graph_cache->find(gparams);
++    const bool built   = res == nullptr;
++    const bool realloc = !built && res != gf_res_prev_active;
++
++    if (built || realloc) {
++        gf_res_prev_active = nullptr;
++        ggml_backend_sched_reset(sched.get());
++        ggml_backend_sched_set_eval_callback(sched.get(), cparams.cb_eval, cparams.cb_eval_user_data);
++        if (built) {
++            res = graph_cache->acquire(nullptr);
++            gparams.res = res;
++            if (!model.build_graph(gparams)) {
++                LLAMA_LOG_ERROR("%s: failed to initialize graph\n", __func__);
++                graph_cache->drop(res);
++                ret = GGML_STATUS_FAILED;
++                return nullptr;
++            }
++            graph_cache->commit(res, sched.get(), ubatch, gparams.n_outputs);
++        } else {
++            graph_cache->restore(res, sched.get());
++        }
++        if (!ggml_backend_sched_alloc_graph(sched.get(), res->get_gf())) {
++            LLAMA_LOG_ERROR("%s: failed to allocate graph\n", __func__);
++            graph_cache->drop(res);
++            ret = GGML_STATUS_ALLOC_FAILED;
++            return nullptr;
++        }
++        gf_res_prev_active = res;
++    } else {
++        n_reused++;
++    }
++    graph_cache->count(built, realloc);
++
++    res->set_inputs(&ubatch);
++    graph_cache->check_indices(res);
++
++    const auto status = graph_compute(res->get_gf(), ubatch.n_tokens > 1);
++    if (status != GGML_STATUS_SUCCESS) {
++        LLAMA_LOG_ERROR("%s: failed to compute graph, compute status: %d\n", __func__, status);
++        ret = status;
++        return nullptr;
++    }
++
++    ret = GGML_STATUS_SUCCESS;
++
++    return res;
++}
++
+ int llama_context::encode(const llama_batch_ext & batch_inp) {
+     if (batch_inp.tokens.empty()) {
+         LLAMA_LOG_ERROR("%s: n_tokens == 0\n", __func__);
+@@ -3010,6 +3078,9 @@ ggml_cgraph * llama_context::graph_reserve(
+         res->reset();
+     }
+     gf_res_prev_active = nullptr;
++    if (graph_cache) {
++        graph_cache->clear();   // graphs mod
++    }
+ 
+     // store the n_outputs as it is, and restore it afterwards
+     // TODO: not sure if needed, might simplify in the future by removing this
+@@ -4315,6 +4386,9 @@ void llama_context::opt_epoch_iter(
+             // the optimizer graph is allocated outside sched, so the next decode must rebuild
+             gf_res_prev_active = nullptr;
+             res->reset();
++            if (graph_cache) {
++                graph_cache->clear();   // graphs mod
++            }
+ 
+             auto * gf = model.build_graph(gparams);
+ 
+diff --git a/src/llama-context.h b/src/llama-context.h
+index 3e3921c7d..c67ebe286 100644
+--- a/src/llama-context.h
++++ b/src/llama-context.h
+@@ -19,6 +19,7 @@
+ struct llama_model;
+ class llama_batch_allocr;
+ class llama_moe_cache;
++class llama_graph_cache;
+ 
+ class llama_io_read_i;
+ class llama_io_write_i;
+@@ -160,6 +161,9 @@ struct llama_context {
+             llama_memory_context_i * mctx,
+                        ggml_status & ret);
+ 
++    // graphs mod (LLAMA_GRAPH_CACHE)
++    llm_graph_result * process_ubatch_cached(const llama_ubatch & ubatch, llm_graph_type gtype, llama_memory_context_i * mctx, ggml_status & ret);
++
+     int encode(const llama_batch_ext & batch_inp);
+     int decode(const llama_batch_ext & batch_inp);
+ 
+@@ -456,6 +460,9 @@ private:
+ 
+     llm_graph_result * gf_res_prev_active = nullptr;
+ 
++    // graphs mod (LLAMA_GRAPH_CACHE): more built graphs than the two above, null when off (llama-graph-cache.h)
++    std::unique_ptr<llama_graph_cache> graph_cache;
++
+     // host buffer for the model output (logits and embeddings)
+     ggml_backend_buffer_ptr buf_output;
+ 
+diff --git a/src/llama-graph-cache.cpp b/src/llama-graph-cache.cpp
+new file mode 100644
+index 000000000..620898d5d
+--- /dev/null
++++ b/src/llama-graph-cache.cpp
+@@ -0,0 +1,222 @@
++#include "llama-graph-cache.h"
++
++#include "llama-impl.h"
++
++#include <algorithm>
++#include <cinttypes>
++#include <cstdlib>
++#include <unordered_set>
++
++static int llama_graph_cache_env(const char * name, int def) {
++    const char * v = getenv(name);
++    return v != nullptr && v[0] != '\0' ? atoi(v) : def;
++}
++
++int llama_graph_cache::n_entries_env() {
++    const int n = llama_graph_cache_env("LLAMA_GRAPH_CACHE", 0);
++    return n < 2 ? 0 : std::min(n, 64);
++}
++
++llama_graph_cache::llama_graph_cache(int n_entries, int64_t max_nodes) {
++    rows  = std::max(1, llama_graph_cache_env("LLAMA_GRAPH_CACHE_ROWS", 16));
++    check = llama_graph_cache_env("LLAMA_GRAPH_CACHE_CHECK", 0) != 0;
++    entries.resize(n_entries);
++    for (auto & e : entries) {
++        e.res = std::make_unique<llm_graph_result>(max_nodes);
++    }
++    LLAMA_LOG_INFO("%s: graph cache (LLAMA_GRAPH_CACHE=%d): %d entries, ubatches of 1..%d tokens of one sequence%s\n",
++            __func__, n_entries, n_entries, rows, check ? ", K/V store index check on" : "");
++}
++
++llama_graph_cache::~llama_graph_cache() {
++    LLAMA_LOG_INFO("%s: graph cache: %" PRIu64 " builds, %" PRIu64 " reuses of the allocated graph, %" PRIu64 " reuses with a new allocation\n",
++            __func__, n_build, n_hit_active, n_hit_alloc);
++}
++
++bool llama_graph_cache::eligible(const llama_ubatch & ubatch) const {
++    return ubatch.n_seqs_unq == 1 && ubatch.n_tokens >= 1 && (int) ubatch.n_tokens <= rows;
++}
++
++llama_graph_cache::entry * llama_graph_cache::entry_of(const llm_graph_result * res) {
++    for (auto & e : entries) {
++        if (e.res.get() == res) {
++            return &e;
++        }
++    }
++    return nullptr;
++}
++
++bool llama_graph_cache::owns(const llm_graph_result * res) const {
++    return std::any_of(entries.begin(), entries.end(), [res](const entry & e) { return e.res.get() == res; });
++}
++
++llm_graph_result * llama_graph_cache::find(llm_graph_params params) {
++    entry * best = nullptr;
++    for (auto & e : entries) {
++        if (!e.committed || e.n_tokens != (int32_t) params.ubatch.n_tokens || e.n_outputs != (int32_t) params.n_outputs ||
++                e.seq_id != params.ubatch.seq_id_unq[0]) {
++            continue;
++        }
++        if (best == nullptr || e.last_used > best->last_used) {
++            params.res = e.res.get();
++            if (e.res->can_reuse(params)) {
++                best = &e;
++            }
++        }
++    }
++    if (best == nullptr) {
++        return nullptr;
++    }
++    best->last_used = ++clock;
++    return best->res.get();
++}
++
++llm_graph_result * llama_graph_cache::acquire(const llm_graph_result * active) {
++    entry * pick = nullptr;
++    for (auto & e : entries) {
++        if (e.res.get() == active) {
++            continue;
++        }
++        if (!e.committed) {
++            pick = &e;
++            break;
++        }
++        if (pick == nullptr || e.last_used < pick->last_used) {
++            pick = &e;
++        }
++    }
++    GGML_ASSERT(pick != nullptr);
++    drop(pick->res.get());
++    pick->last_used = ++clock;
++    return pick->res.get();
++}
++
++void llama_graph_cache::commit(llm_graph_result * res, ggml_backend_sched_t sched, const llama_ubatch & ubatch, int32_t n_outputs) {
++    entry * e = entry_of(res);
++    GGML_ASSERT(e != nullptr);
++
++    ggml_context * ctx = res->get_ctx();
++    ggml_cgraph  * gf  = res->get_gf();
++
++    e->state.clear();
++    e->idx.clear();
++    ggml_tensor ** nodes = ggml_graph_nodes(gf);
++    e->order.assign(nodes, nodes + ggml_graph_n_nodes(gf));
++    // the build pins graph nodes only (graph_get_cb); asking the scheduler about other tensors would add them to its table
++    std::unordered_set<const ggml_tensor *> in_graph(e->order.begin(), e->order.end());
++    for (ggml_tensor * t = ggml_get_first_tensor(ctx); t != nullptr; t = ggml_get_next_tensor(ctx, t)) {
++        tensor_state s = { t, t->data, t->buffer, t->extra, {},
++                           in_graph.count(t) ? ggml_backend_sched_get_tensor_backend(sched, t) : nullptr };
++        std::copy(t->src, t->src + GGML_MAX_SRC, s.src);
++        e->state.push_back(s);
++    }
++    if (check) {
++        for (ggml_tensor * node : e->order) {
++            if (node->op == GGML_OP_SET_ROWS && node->src[1] != nullptr && (node->src[1]->flags & GGML_TENSOR_FLAG_INPUT)) {
++                e->idx.emplace_back(node->src[1], node->ne[1]);
++            }
++        }
++    }
++
++    // a graph whose samplers' inputs cannot be re-pointed is kept only until the next build
++    bool sampler_ok = true;
++    for (const auto & inp : res->inputs) {
++        if (const auto * s = dynamic_cast<const llm_graph_input_sampling *>(inp.get()); s != nullptr && !s->inputs_known) {
++            sampler_ok = false;
++        }
++    }
++
++    e->n_tokens  = ubatch.n_tokens;
++    e->n_outputs = n_outputs;
++    e->seq_id    = ubatch.seq_id_unq[0];
++    e->committed = sampler_ok;
++    e->last_used = ++clock;
++}
++
++void llama_graph_cache::restore(llm_graph_result * res, ggml_backend_sched_t sched) {
++    entry * e = entry_of(res);
++    GGML_ASSERT(e != nullptr && e->committed);
++
++    ggml_cgraph * gf = res->get_gf();
++    if ((size_t) ggml_graph_n_nodes(gf) != e->order.size()) {
++        GGML_ABORT("graph cache: a cached graph has %d nodes, %zu when built", ggml_graph_n_nodes(gf), e->order.size());
++    }
++    std::copy(e->order.begin(), e->order.end(), ggml_graph_nodes(gf));
++    for (const tensor_state & s : e->state) {
++        s.t->data   = s.data;
++        s.t->buffer = s.buffer;
++        s.t->extra  = s.extra;
++        std::copy(s.src, s.src + GGML_MAX_SRC, s.t->src);
++        if (s.backend != nullptr) {
++            ggml_backend_sched_set_tensor_backend(sched, s.t, s.backend);
++        }
++    }
++}
++
++void llama_graph_cache::check_indices(const llm_graph_result * res) const {
++    if (!check) {
++        return;
++    }
++    const entry * e = nullptr;
++    for (const auto & x : entries) {
++        if (x.res.get() == res) {
++            e = &x;
++        }
++    }
++    if (e == nullptr) {
++        return;
++    }
++    std::vector<int64_t> v;
++    for (const auto & [t, n_rows] : e->idx) {
++        const int64_t n = ggml_nelements(t);
++        v.resize(n);
++        if (t->type == GGML_TYPE_I64) {
++            ggml_backend_tensor_get(t, v.data(), 0, n*sizeof(int64_t));
++        } else if (t->type == GGML_TYPE_I32) {
++            std::vector<int32_t> w(n);
++            ggml_backend_tensor_get(t, w.data(), 0, n*sizeof(int32_t));
++            std::copy(w.begin(), w.end(), v.begin());
++        } else {
++            continue;
++        }
++        for (int64_t i = 0; i < n; ++i) {
++            if (v[i] < 0 || v[i] >= n_rows) {
++                GGML_ABORT("LLAMA_GRAPH_CACHE_CHECK: %s[%" PRId64 "] = %" PRId64 " is outside [0, %" PRId64 ")", t->name, i, v[i], n_rows);
++            }
++        }
++    }
++}
++
++void llama_graph_cache::drop(llm_graph_result * res) {
++    entry * e = entry_of(res);
++    GGML_ASSERT(e != nullptr);
++    e->res->reset();
++    e->state.clear();
++    e->order.clear();
++    e->idx.clear();
++    e->committed = false;
++    e->n_tokens  = -1;
++}
++
++void llama_graph_cache::clear() {
++    for (auto & e : entries) {
++        drop(e.res.get());
++    }
++}
++
++void llama_graph_cache::set_max_nodes(int64_t max_nodes) {
++    for (auto & e : entries) {
++        e.res->set_max_nodes(max_nodes);
++    }
++    clear();
++}
++
++void llama_graph_cache::count(bool built, bool reallocated) {
++    if (built) {
++        n_build++;
++    } else if (reallocated) {
++        n_hit_alloc++;
++    } else {
++        n_hit_active++;
++    }
++}
+diff --git a/src/llama-graph-cache.h b/src/llama-graph-cache.h
+new file mode 100644
+index 000000000..4a60b6a5b
+--- /dev/null
++++ b/src/llama-graph-cache.h
+@@ -0,0 +1,83 @@
++#pragma once
++
++// graphs mod: graph cache (LLAMA_GRAPH_CACHE=N, 2..64; unset = stock). Keeps up to N built graphs of single-sequence
++// ubatches of at most LLAMA_GRAPH_CACHE_ROWS tokens (default 16): a decode or speculative verify window, a drafter's
++// passes. A ubatch that one of them can run (llm_graph_result::can_reuse, the contract stock uses to reuse the previous
++// graph) runs it without a build: the last allocated one as stock reuses it, any other after its tensors are returned to
++// their as-built state and the scheduler allocates it again. Stock keeps one graph per output kind, so windows that
++// alternate shapes (verify windows of 1..k rows, a drafter's inject and noise passes) rebuild every time.
++// LLAMA_GRAPH_CACHE_CHECK=1: before each compute of a cached graph, every K/V store index input (a SET_ROWS index read
++// from an input tensor) is read back and a value outside the destination's rows aborts, naming the tensor.
++
++#include "llama-graph.h"
++
++#include "ggml-backend.h"
++
++#include <cstdint>
++#include <vector>
++
++class llama_graph_cache {
++public:
++    // LLAMA_GRAPH_CACHE: entries (0 = off; 1 is off too: the previous graph is what stock keeps; above 64 = 64)
++    static int n_entries_env();
++
++    llama_graph_cache(int n_entries, int64_t max_nodes);
++    ~llama_graph_cache();
++
++    // one sequence, 1..rows tokens
++    bool eligible(const llama_ubatch & ubatch) const;
++
++    // a cached graph valid for params (params.res set to each candidate before its can_reuse), most recently used first
++    llm_graph_result * find(llm_graph_params params);
++
++    // an empty entry, or the least recently used one other than active (reset), to build into
++    llm_graph_result * acquire(const llm_graph_result * active);
++
++    // after the build, before the scheduler allocates it: records the as-built state of every tensor of the graph's
++    // context (data, buffer, extra, srcs, the backends the build pinned with sched) and the node order
++    void commit(llm_graph_result * res, ggml_backend_sched_t sched, const llama_ubatch & ubatch, int32_t n_outputs);
++
++    // after ggml_backend_sched_reset, before the scheduler allocates a cached graph again
++    void restore(llm_graph_result * res, ggml_backend_sched_t sched);
++
++    // LLAMA_GRAPH_CACHE_CHECK: after set_inputs
++    void check_indices(const llm_graph_result * res) const;
++
++    void drop(llm_graph_result * res);       // a failed build or alloc: the entry is empty again
++    void clear();                            // every entry reset (the scheduler was reset or reserved)
++    void set_max_nodes(int64_t max_nodes);   // + clear()
++    bool owns(const llm_graph_result * res) const;
++
++    void count(bool built, bool reallocated);
++
++private:
++    struct tensor_state {
++        ggml_tensor *         t;
++        void *                data;
++        ggml_backend_buffer_t buffer;
++        void *                extra;
++        ggml_tensor *         src[GGML_MAX_SRC];
++        ggml_backend_t        backend;   // assigned with ggml_backend_sched_set_tensor_backend during the build, or null
++    };
++
++    struct entry {
++        llm_graph_result_ptr        res;
++        std::vector<tensor_state>   state;
++        std::vector<ggml_tensor *>  order;   // the node order
++        std::vector<std::pair<const ggml_tensor *, int64_t>> idx;   // K/V store index inputs and their row bound
++        int32_t                     n_tokens  = -1;
++        int32_t                     n_outputs = -1;
++        llama_seq_id                seq_id    = -1;
++        bool                        committed = false;
++        uint64_t                    last_used = 0;
++    };
++
++    entry * entry_of(const llm_graph_result * res);
++
++    std::vector<entry> entries;
++    uint64_t clock = 0;
++    int      rows  = 16;
++    bool     check = false;
++
++    uint64_t n_build = 0, n_hit_active = 0, n_hit_alloc = 0;
++};
+diff --git a/src/llama-graph.cpp b/src/llama-graph.cpp
+index 31200d0d1..e6c3da38e 100644
+--- a/src/llama-graph.cpp
++++ b/src/llama-graph.cpp
+@@ -1542,6 +1542,11 @@ void llm_graph_input_sampling::set_input(const llama_ubatch * ubatch) {
+ 
+         auto & sampler = samplers[seq_id];
+ 
++        // graphs mod (LLAMA_GRAPH_CACHE): this graph's own input tensors (a no-op for the graph built last)
++        if (const auto it = inputs_own.find(seq_id); it != inputs_own.end() && inputs_known) {
++            llama_sampler_backend_inputs(sampler, it->second, true);
++        }
++
+         if (sampler->iface->backend_set_input) {
+             sampler->iface->backend_set_input(sampler);
+         }
+@@ -4724,6 +4729,7 @@ void llm_graph_context::build_sampling() const {
+     outs[0] = res->t_logits;
+ 
+     auto inp_sampling = std::make_unique<llm_graph_input_sampling>(samplers);
++    llm_graph_input_sampling * inp_sampling_own = inp_sampling.get();   // graphs mod: captures its samplers' inputs below
+     res->add_input(std::move(inp_sampling));
+ 
+     std::map<llama_seq_id, std::vector<uint32_t>> sampling_rows;
+@@ -4816,6 +4822,15 @@ void llm_graph_context::build_sampling() const {
+         }
+     }
+ 
++    // graphs mod (LLAMA_GRAPH_CACHE): the samplers' input tensors of this graph, re-pointed by set_input when it runs again
++    static const bool graph_cache = getenv("LLAMA_GRAPH_CACHE") != nullptr && atoi(getenv("LLAMA_GRAPH_CACHE")) > 1;
++    if (graph_cache) {
++        for (const auto & [seq_id, sampler] : samplers) {
++            inp_sampling_own->inputs_known = llama_sampler_backend_inputs(sampler, inp_sampling_own->inputs_own[seq_id], false) &&
++                inp_sampling_own->inputs_known;
++        }
++    }
++
+     // TODO: Call backend_accept after all samplers have been applied.
+     /*
+     for (const auto & [seq_id, sampler] : samplers) {
+diff --git a/src/llama-graph.h b/src/llama-graph.h
+index 4a1d497b7..c6b359a5e 100644
+--- a/src/llama-graph.h
++++ b/src/llama-graph.h
+@@ -845,6 +845,11 @@ public:
+     bool can_reuse(const llm_graph_params & params) override;
+ 
+     std::map<llama_seq_id, llama_sampler *> samplers;
++
++    // graphs mod (LLAMA_GRAPH_CACHE): the samplers' input tensors in this graph; inputs_known = false when a sampler's
++    // kind is not known (the graph is then not cached)
++    std::map<llama_seq_id, std::vector<std::vector<ggml_tensor *>>> inputs_own;
++    bool inputs_known = true;
+ };
+ 
+ //
+diff --git a/src/llama-sampler.cpp b/src/llama-sampler.cpp
+index d8cd441a5..e898fb77f 100644
+--- a/src/llama-sampler.cpp
++++ b/src/llama-sampler.cpp
+@@ -4379,3 +4379,45 @@ void llama_perf_sampler_reset(struct llama_sampler * chain) {
+     ctx->t_sample_us = 0;
+     ctx->n_sample    = 0;
+ }
++
++// graphs mod (LLAMA_GRAPH_CACHE): the input tensors a backend sampler's last backend_apply created belong to the graph it
++// was built into; a cached graph that runs again re-points the sampler at its own before backend_set_input writes them
++// (else the writes land in the last-built graph's layout of the compute buffer). One list per sampler of a chain.
++static bool llama_sampler_backend_inputs_one(llama_sampler * smpl, std::vector<ggml_tensor *> & io, bool bind) {
++    if (smpl->iface == &llama_sampler_dist_i) {
++        auto * sctx = (llama_sampler_dist *) smpl->ctx;
++        if (bind) { sctx->inp_uniforms = io; } else { io = sctx->inp_uniforms; }
++    } else if (smpl->iface == &llama_sampler_penalties_i) {
++        auto * sctx = (llama_sampler_penalties *) smpl->ctx;
++        if (bind) { sctx->inp_token_ids = io.at(0); sctx->inp_counts = io.at(1); } else { io = { sctx->inp_token_ids, sctx->inp_counts }; }
++    } else if (smpl->iface == &llama_sampler_logit_bias_i) {
++        auto * sctx = (llama_sampler_logit_bias *) smpl->ctx;
++        if (bind) { sctx->inp_logit_bias = io.at(0); sctx->inp_logit_idxs = io.at(1); } else { io = { sctx->inp_logit_bias, sctx->inp_logit_idxs }; }
++    } else if (smpl->iface->backend_set_input != nullptr && smpl->iface != &llama_sampler_empty_i) {
++        return false;   // a kind whose inputs are not known here
++    }
++    return true;
++}
++
++bool llama_sampler_backend_inputs(llama_sampler * smpl, std::vector<std::vector<ggml_tensor *>> & io, bool bind) {
++    std::vector<llama_sampler *> list;
++    if (smpl->iface == &llama_sampler_chain_i) {
++        for (auto & s : ((llama_sampler_chain *) smpl->ctx)->samplers) {
++            if (!s.is_backend) {
++                break;
++            }
++            list.push_back(s.ptr);
++        }
++    } else {
++        list.push_back(smpl);
++    }
++    if (!bind) {
++        io.assign(list.size(), {});
++    }
++    GGML_ASSERT(io.size() == list.size());
++    bool ok = true;
++    for (size_t i = 0; i < list.size(); ++i) {
++        ok = llama_sampler_backend_inputs_one(list[i], io[i], bind) && ok;
++    }
++    return ok;
++}
+diff --git a/src/llama-sampler.h b/src/llama-sampler.h
+index e5db2982b..96d568b57 100644
+--- a/src/llama-sampler.h
++++ b/src/llama-sampler.h
+@@ -38,6 +38,11 @@ struct llama_sampler_chain {
+ uint32_t llama_sampler_backend_n_nodes(const llama_sampler * sampler);
+ void llama_sampler_backend_begin(llama_sampler * sampler);
+ 
++// graphs mod (LLAMA_GRAPH_CACHE): bind = false reads the input tensors of the sampler's (or chain's) last backend_apply into
++// io, one list per sampler; bind = true points the samplers at io again. false when a sampler with a backend_set_input
++// is of a kind not known here (its graph is then not cached)
++bool llama_sampler_backend_inputs(llama_sampler * smpl, std::vector<std::vector<ggml_tensor *>> & io, bool bind);
++
+ struct llama_sampler * llama_sampler_init_dry_testing(
+         float   dry_multiplier,
+         float   dry_base,
