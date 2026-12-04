@@ -445,7 +445,7 @@ index 35308bf3e..8e8018bea 100644
              LLAMA_LOG_ERROR("%s: failed to allocate output buffer of size %.2f MiB\n", __func__, new_size / (1024.0 * 1024.0));
              return 0;
 diff --git a/tools/server/server-context.cpp b/tools/server/server-context.cpp
-index a9040260c..b4a9b9f3b 100644
+index a9040260c..919e2a992 100644
 --- a/tools/server/server-context.cpp
 +++ b/tools/server/server-context.cpp
 @@ -27,6 +27,7 @@
@@ -509,7 +509,7 @@ index a9040260c..b4a9b9f3b 100644
  
      // TODO: move members that belong to the task (such as `generated`, `has_new_line`) to task_results_state
      //       see https://github.com/ggml-org/llama.cpp/pull/18283#issuecomment-3710175837
-@@ -335,6 +375,10 @@ struct server_slot {
+@@ -335,6 +375,17 @@ struct server_slot {
  
      std::vector<completion_token_output> generated_token_probs;
  
@@ -517,10 +517,17 @@ index a9040260c..b4a9b9f3b 100644
 +    std::vector<std::pair<int32_t, int32_t>> plp_rows;
 +    json plp_out;
 +
++    // host mod prompt-logprobs: row ip predicts prompt token ip + 1; is that token in [from, to)?
++    bool plp_wants(int32_t ip) const {
++        const auto & p = task->params;
++        const int32_t to = p.prompt_logprobs_to < 0 ? (int32_t) task->n_tokens() : p.prompt_logprobs_to;
++        return p.prompt_logprobs > 0 && ip + 1 >= p.prompt_logprobs_from && ip + 1 < to && ip + 1 < (int32_t) task->n_tokens();
++    }
++
      bool has_next_token = true;
      bool has_new_line   = false;
      bool truncated      = false;
-@@ -448,12 +492,19 @@ struct server_slot {
+@@ -448,12 +499,19 @@ struct server_slot {
          n_sent_text    = 0;
  
          if (can_speculate()) {
@@ -540,7 +547,7 @@ index a9040260c..b4a9b9f3b 100644
          json_schema = json();
  
          task_prev = std::move(task);
-@@ -1126,6 +1177,8 @@ private:
+@@ -1126,6 +1184,8 @@ private:
      std::vector<server_slot> slots;
  
      int trace = 0;        // env: LLAMA_TRACE
@@ -549,7 +556,7 @@ index a9040260c..b4a9b9f3b 100644
      int slots_debug = 0;  // env: LLAMA_SERVER_SLOTS_DEBUG
      int slots_n_diff = 0; // env: LLAMA_SERVER_SLOTS_N_DIFF
  
-@@ -1580,6 +1633,11 @@ private:
+@@ -1580,6 +1640,11 @@ private:
          }
  
          {
@@ -561,7 +568,7 @@ index a9040260c..b4a9b9f3b 100644
              const char * LLAMA_TRACE = getenv("LLAMA_TRACE");
              trace = LLAMA_TRACE ? atoi(LLAMA_TRACE) : 0;
  
-@@ -2418,6 +2476,9 @@ private:
+@@ -2418,6 +2483,9 @@ private:
          res->stopping_word         = slot.stopping_word;
          res->stop                  = slot.stop;
          res->post_sampling_probs   = slot.task->params.post_sampling_probs;
@@ -571,7 +578,7 @@ index a9040260c..b4a9b9f3b 100644
  
          res->verbose           = slot.task->params.verbose;
          res->stream            = slot.task->params.stream;
-@@ -2692,6 +2753,22 @@ private:
+@@ -2692,6 +2760,22 @@ private:
          return true;
      }
  
@@ -594,7 +601,7 @@ index a9040260c..b4a9b9f3b 100644
      // n_tokens_cur: the number of tokens added to the batch for the current slot
      void create_checkpoint(server_slot & slot, const int64_t n_tokens_cur, llama_pos pos_min, llama_pos pos_max) {
          const int id_task = slot.task->id;
-@@ -2708,6 +2785,7 @@ private:
+@@ -2708,6 +2792,7 @@ private:
                  SLT_TRC(slot, "erasing context checkpoint too close to an earlier one (pos_min = %d, pos_max = %d, n_tokens = %" PRId64 ", size = %.3f MiB)\n",
                          cur.pos_min, cur.pos_max, cur.n_tokens, (float) cur.size() / 1024 / 1024);
  
@@ -602,7 +609,7 @@ index a9040260c..b4a9b9f3b 100644
                  it = slot.prompt.checkpoints.erase(it);
                  continue;
              }
-@@ -2723,6 +2801,7 @@ private:
+@@ -2723,6 +2808,7 @@ private:
              SLT_WRN(slot, "erasing old context checkpoint (pos_min = %d, pos_max = %d, n_tokens = %" PRId64 ", size = %.3f MiB)\n",
                      cur.pos_min, cur.pos_max, cur.n_tokens, (float) cur.size() / 1024 / 1024);
  
@@ -610,7 +617,7 @@ index a9040260c..b4a9b9f3b 100644
              slot.prompt.checkpoints.erase(slot.prompt.checkpoints.begin());
          }
  
-@@ -2732,6 +2811,7 @@ private:
+@@ -2732,6 +2818,7 @@ private:
              for (auto it = slot.prompt.checkpoints.begin(); it != slot.prompt.checkpoints.end(); ) {
                  if ((*it)->n_tokens == n_tokens_new) {
                      SLT_TRC(slot, "superseding context checkpoint at n_tokens = %" PRId64 "\n", (*it)->n_tokens);
@@ -618,7 +625,7 @@ index a9040260c..b4a9b9f3b 100644
                      it = slot.prompt.checkpoints.erase(it);
                  } else {
                      ++it;
-@@ -2749,7 +2829,35 @@ private:
+@@ -2749,7 +2836,35 @@ private:
          //       this is not true for SWA models: https://github.com/ggml-org/llama.cpp/pull/24411#issuecomment-4677983225
          cur.update_pos(slot.prompt.n_tokens() - n_tokens_cur, pos_min, pos_max);
  
@@ -655,7 +662,7 @@ index a9040260c..b4a9b9f3b 100644
          cur.update_dft(ctx_dft, slot.id, LLAMA_STATE_SEQ_FLAGS_PARTIAL_ONLY);
          // stash the draft's speculative state with the checkpoint
          common_speculative_get_state(spec.get(), slot.id, cur.data_spec);
-@@ -3836,6 +3944,13 @@ private:
+@@ -3836,6 +3951,13 @@ private:
  
              generating.push_back(&slot);
  
@@ -669,7 +676,7 @@ index a9040260c..b4a9b9f3b 100644
              if (spec) {
                  common_speculative_get_draft_params(spec.get(), slot.id).drafting = false;
  
-@@ -4082,7 +4197,8 @@ private:
+@@ -4082,7 +4204,8 @@ private:
                                  return;
                              }
  
@@ -679,20 +686,20 @@ index a9040260c..b4a9b9f3b 100644
                                  // reuse any previously computed tokens that are common with the new prompt
                                  n_past = slot.prompt.tokens.get_common_prefix(input_tokens);
  
-@@ -4451,8 +4567,11 @@ private:
+@@ -4451,8 +4574,11 @@ private:
                          add_ok &= batch.add(slot.id,
                              cur_tok,
                              /* pos       = */ slot.prompt.tokens.pos_next(),
 -                            /* output    = */ slot.need_embd(),
-+                            /* output    = */ slot.need_embd() || slot.task->params.prompt_logprobs > 0,
++                            /* output    = */ slot.need_embd() || slot.plp_wants(slot.prompt.n_tokens()),
                              /* is_prompt = */ true);
-+                        if (slot.task->params.prompt_logprobs > 0) {   // host mod prompt-logprobs
++                        if (slot.plp_wants(slot.prompt.n_tokens())) {   // host mod prompt-logprobs
 +                            slot.plp_rows.emplace_back(batch.size() - 1, slot.prompt.n_tokens());
 +                        }
                          if (!slot.task->decision.order.empty()) {
                              batch.set_decision_order(batch.size() - 1, slot.task->decision.order[slot.prompt.n_tokens()]);
                          }
-@@ -4546,6 +4665,13 @@ private:
+@@ -4546,6 +4672,13 @@ private:
                              slot.prompt.checkpoints.empty() ||
                              is_last_user_message || near_prompt_end ||
                              n_tokens_start > slot.prompt.checkpoints.back()->n_tokens + params_base.checkpoint_min_step);
@@ -706,7 +713,7 @@ index a9040260c..b4a9b9f3b 100644
                      SLT_DBG(slot, "main/do_checkpoint = %s, pos_min = %d, pos_max = %d\n", do_checkpoint ? "yes" : "no", pos_min, pos_max);
  
                      // note: we create the checkpoint before calling llama_decode(), so the current batch is not
-@@ -4659,8 +4785,15 @@ private:
+@@ -4659,8 +4792,15 @@ private:
          // yield to the queue, so we can still handle metrics tasks while decoding
          // note: the sync is done here too, so that the wait is also covered by the yield
          int ret = 0;
@@ -722,7 +729,7 @@ index a9040260c..b4a9b9f3b 100644
              if (ret == 0 && has_output) {
                  llama_synchronize(ctx_tgt);
              }
-@@ -4725,7 +4858,7 @@ private:
+@@ -4725,7 +4865,7 @@ private:
          if (spec) {
              bool ok = true;
              queue_tasks.yield_to_queue([&]() {
@@ -731,7 +738,7 @@ index a9040260c..b4a9b9f3b 100644
              });
  
              if (!ok) {
-@@ -4785,6 +4918,59 @@ private:
+@@ -4785,6 +4925,60 @@ private:
                  slot.task->params.sampling.preserved_tokens.find(token) != slot.task->params.sampling.preserved_tokens.end();
          };
  
@@ -743,7 +750,8 @@ index a9040260c..b4a9b9f3b 100644
 +            const int32_t k_top = slot.task->params.prompt_logprobs;
 +            const int32_t n_vocab = llama_vocab_n_tokens(vocab);
 +            if (slot.plp_out.is_null()) {
-+                slot.plp_out = json::array({ nullptr });   // the first prompt token has no row before it
++                // entry j is prompt token prompt_logprobs_from + j; token 0 has no row before it
++                slot.plp_out = slot.task->params.prompt_logprobs_from == 0 ? json::array({ nullptr }) : json::array();
 +            }
 +            std::vector<std::pair<float, llama_token>> top;
 +            size_t n_done = 0;
@@ -791,7 +799,7 @@ index a9040260c..b4a9b9f3b 100644
          iterate(slots, [&](server_slot & slot) {
              // optionally send prompt processing progress
              if (slot.state == SLOT_STATE_PROCESSING_PROMPT || slot.state == SLOT_STATE_DONE_PROMPT) {
-@@ -4926,6 +5112,19 @@ private:
+@@ -4926,6 +5120,19 @@ private:
  
                  GGML_ASSERT(accepted.size() >= 1);
  
@@ -811,7 +819,7 @@ index a9040260c..b4a9b9f3b 100644
                  const uint32_t n_rollback = slot.spec_draft.size() + 1 - accepted.size();
  
                  // the recurrent snapshots are only guaranteed for batches of up to n_rs_seq + 1 tokens, so a longer draft uses its checkpoint
-@@ -5003,6 +5202,37 @@ private:
+@@ -5003,6 +5210,37 @@ private:
  
              slot.mem.seq_rm(slot.id, slot.prompt.tokens.pos_next(), -1);
  
@@ -850,16 +858,24 @@ index a9040260c..b4a9b9f3b 100644
                  completion_token_output result;
  
 diff --git a/tools/server/server-schema.cpp b/tools/server/server-schema.cpp
-index ccae2458b..403baf659 100644
+index ccae2458b..58297b41f 100644
 --- a/tools/server/server-schema.cpp
 +++ b/tools/server/server-schema.cpp
-@@ -192,6 +192,10 @@ std::vector<std::unique_ptr<field>> make_llama_cmpl_schema(const common_params &
+@@ -192,6 +192,18 @@ std::vector<std::unique_ptr<field>> make_llama_cmpl_schema(const common_params &
      add((new field_bool("post_sampling_probs", params.post_sampling_probs))
          ->set_desc("Return probabilities of top n_probs tokens after applying the sampling chain"));
  
 +    add((new field_num("prompt_logprobs", params.prompt_logprobs))
-+        ->set_hard_limits(0, 20)
++        ->set_hard_limits(0, 256)
 +        ->set_desc("host mod prompt-logprobs: if greater than 0, the logprob of every prompt token and the top N of its row (the prompt is processed again, no cache reuse)"));
++
++    add((new field_num("prompt_logprobs_from", params.prompt_logprobs_from))
++        ->set_hard_limits(0, INT32_MAX)
++        ->set_desc("host mod prompt-logprobs: the first prompt token returned (default 0)"));
++
++    add((new field_num("prompt_logprobs_to", params.prompt_logprobs_to))
++        ->set_hard_limits(-1, INT32_MAX)
++        ->set_desc("host mod prompt-logprobs: one past the last prompt token returned (default -1: the prompt's end)"));
 +
      //
      // Speculative decoding params
@@ -879,18 +895,20 @@ index 595e57ffb..d1b4b5ca4 100644
  }
  
 diff --git a/tools/server/server-task.h b/tools/server/server-task.h
-index 234cd36e1..9f28b476a 100644
+index 234cd36e1..e968d2036 100644
 --- a/tools/server/server-task.h
 +++ b/tools/server/server-task.h
-@@ -101,6 +101,7 @@ struct task_params {
+@@ -101,6 +101,9 @@ struct task_params {
  
      bool timings_per_token   = false;
      bool post_sampling_probs = false;
 +    int32_t prompt_logprobs  = 0;   // host mod prompt-logprobs: top-k logprobs of every prompt row (0 = off)
++    int32_t prompt_logprobs_from = 0;    // host mod prompt-logprobs: the first prompt token returned
++    int32_t prompt_logprobs_to   = -1;   // host mod prompt-logprobs: one past the last (-1 = the prompt's end)
  
      struct common_params_sampling sampling;
      struct common_params_speculative speculative;
-@@ -429,6 +430,7 @@ struct server_task_result_cmpl_final : server_task_result {
+@@ -429,6 +432,7 @@ struct server_task_result_cmpl_final : server_task_result {
  
      bool post_sampling_probs;
      std::vector<completion_token_output> probs_output;

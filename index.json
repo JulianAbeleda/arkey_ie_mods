@@ -829,9 +829,9 @@
    ],
    "output": "untested",
    "patch": "engines/llama.cpp/8e23278c7/patches/host.patch",
-   "sha256": "29fee8c6ff761983b7f83830d486e80090dbbbfb6f6f0fedd674d0ca571e827e",
+   "sha256": "7fd96610f8e24c96ebdae39b1ad1a63a0a22fd651f0f2b252dc61b41d210a25a",
    "lines": {
-    "added": 505,
+    "added": 523,
     "removed": 11
    },
    "budget": {
@@ -885,9 +885,9 @@
    ],
    "output": "untested",
    "patch": "engines/llama.cpp/8e23278c7/patches/host.patch",
-   "sha256": "29fee8c6ff761983b7f83830d486e80090dbbbfb6f6f0fedd674d0ca571e827e",
+   "sha256": "7fd96610f8e24c96ebdae39b1ad1a63a0a22fd651f0f2b252dc61b41d210a25a",
    "lines": {
-    "added": 505,
+    "added": 523,
     "removed": 11
    },
    "budget": {
@@ -941,9 +941,9 @@
    ],
    "output": "untested",
    "patch": "engines/llama.cpp/8e23278c7/patches/host.patch",
-   "sha256": "29fee8c6ff761983b7f83830d486e80090dbbbfb6f6f0fedd674d0ca571e827e",
+   "sha256": "7fd96610f8e24c96ebdae39b1ad1a63a0a22fd651f0f2b252dc61b41d210a25a",
    "lines": {
-    "added": 505,
+    "added": 523,
     "removed": 11
    },
    "budget": {
@@ -997,9 +997,9 @@
    ],
    "output": "untested",
    "patch": "engines/llama.cpp/8e23278c7/patches/host.patch",
-   "sha256": "29fee8c6ff761983b7f83830d486e80090dbbbfb6f6f0fedd674d0ca571e827e",
+   "sha256": "7fd96610f8e24c96ebdae39b1ad1a63a0a22fd651f0f2b252dc61b41d210a25a",
    "lines": {
-    "added": 505,
+    "added": 523,
     "removed": 11
    },
    "budget": {
@@ -1055,9 +1055,9 @@
    ],
    "output": "untested",
    "patch": "engines/llama.cpp/8e23278c7/patches/host.patch",
-   "sha256": "29fee8c6ff761983b7f83830d486e80090dbbbfb6f6f0fedd674d0ca571e827e",
+   "sha256": "7fd96610f8e24c96ebdae39b1ad1a63a0a22fd651f0f2b252dc61b41d210a25a",
    "lines": {
-    "added": 505,
+    "added": 523,
     "removed": 11
    },
    "budget": {
@@ -1111,9 +1111,9 @@
    ],
    "output": "untested",
    "patch": "engines/llama.cpp/8e23278c7/patches/host.patch",
-   "sha256": "29fee8c6ff761983b7f83830d486e80090dbbbfb6f6f0fedd674d0ca571e827e",
+   "sha256": "7fd96610f8e24c96ebdae39b1ad1a63a0a22fd651f0f2b252dc61b41d210a25a",
    "lines": {
-    "added": 505,
+    "added": 523,
     "removed": 11
    },
    "budget": {
@@ -1168,9 +1168,9 @@
    ],
    "output": "untested",
    "patch": "engines/llama.cpp/8e23278c7/patches/host.patch",
-   "sha256": "29fee8c6ff761983b7f83830d486e80090dbbbfb6f6f0fedd674d0ca571e827e",
+   "sha256": "7fd96610f8e24c96ebdae39b1ad1a63a0a22fd651f0f2b252dc61b41d210a25a",
    "lines": {
-    "added": 505,
+    "added": 523,
     "removed": 11
    },
    "budget": {
@@ -1219,9 +1219,9 @@
    "knobs": [],
    "output": "untested",
    "patch": "engines/llama.cpp/8e23278c7/patches/host.patch",
-   "sha256": "29fee8c6ff761983b7f83830d486e80090dbbbfb6f6f0fedd674d0ca571e827e",
+   "sha256": "7fd96610f8e24c96ebdae39b1ad1a63a0a22fd651f0f2b252dc61b41d210a25a",
    "lines": {
-    "added": 505,
+    "added": 523,
     "removed": 11
    },
    "budget": {
@@ -1263,16 +1263,16 @@
     "commit": "8e23278c7c36f4429fb237467d50e2935a91e655"
    },
    "switch": null,
-   "switch_null_why": "engaged per request by the prompt_logprobs field (0..20, default 0); without it the request runs as stock",
+   "switch_null_why": "engaged per request by the prompt_logprobs field (0..256, default 0); without it the request runs as stock",
    "check": null,
    "check_needs": [],
    "marker": "prompt_logprobs",
    "knobs": [],
    "output": "untested",
    "patch": "engines/llama.cpp/8e23278c7/patches/host.patch",
-   "sha256": "29fee8c6ff761983b7f83830d486e80090dbbbfb6f6f0fedd674d0ca571e827e",
+   "sha256": "7fd96610f8e24c96ebdae39b1ad1a63a0a22fd651f0f2b252dc61b41d210a25a",
    "lines": {
-    "added": 505,
+    "added": 523,
     "removed": 11
    },
    "budget": {

@@ -80,7 +80,7 @@
     "tools/server/server-task.h"
    ],
    "lines": {
-    "added": 505,
+    "added": 523,
     "removed": 11
    },
    "budget": {
@@ -137,6 +137,18 @@
       "removed": 11
      },
      "why": "draft-health, prompt-logprobs (absorb-20261204, asked by the main session for BoltBeam session-ab --draft-health and lossy-gate forced --shape prefill --rows all): +111 -2 lines; budget by budget_rule",
+     "date": "2026-12-04"
+    },
+    {
+     "from": {
+      "added": 540,
+      "removed": 11
+     },
+     "to": {
+      "added": 540,
+      "removed": 11
+     },
+     "why": "prompt-logprobs: top-k cap 20 -> 256 and the prompt_logprobs_from / _to row range (asked by the main session for lossy-gate forced --shape prefill --rows all): +18 lines, within the budget",
      "date": "2026-12-04"
     }
    ]
@@ -793,7 +805,7 @@
    "engine": "llama.cpp",
    "base": "8e23278c7",
    "switch": null,
-   "switch_null_why": "engaged per request by the prompt_logprobs field (0..20, default 0); without it the request runs as stock",
+   "switch_null_why": "engaged per request by the prompt_logprobs field (0..256, default 0); without it the request runs as stock",
    "check": null,
    "reads": [],
    "marker": "prompt_logprobs",
@@ -808,17 +820,17 @@
      "numbers": "Built clean in storage-tmp/absorb-20261204/H (build5.log); not run on a model yet"
     }
    },
-   "exercised_by": "a /completion request with prompt_logprobs = k > 0: every prompt row is an output row; the final response's prompt_logprobs is [null, {id, logprob, top: [[id, logprob], ...]}, ...], one entry per prompt token (the row before it predicts it), for BoltBeam lossy-gate forced --shape prefill --rows all",
+   "exercised_by": "a /completion request with prompt_logprobs = k (1..256), optionally prompt_logprobs_from = N and prompt_logprobs_to = M (default: the prompt's end): the rows that predict prompt tokens N..M-1 are output rows; the final response's prompt_logprobs is [{id, logprob, top: [[id, logprob], ...]}, ...] for tokens N..M-1 (with a leading null for token 0 when N = 0), for BoltBeam lossy-gate forced --shape prefill --rows all",
    "limits": [
-    "top-k only (k <= 20): the full vocabulary of every row does not fit; the logprobs are log-softmax of the target's logits (no sampling chain)",
-    "the prompt is processed again from its start (no prompt-cache reuse) so that every row is computed; the output buffer then holds n_batch rows of logits (4 B x n_vocab a row, host memory)",
+    "top-k only (k <= 256): the full vocabulary of every row does not fit; the logprobs are log-softmax of the target's logits (no sampling chain). An empty range returns no prompt_logprobs field",
+    "the prompt is processed again from its start (no prompt-cache reuse) so that every row is computed; only the rows in the range are output rows, up to n_batch of them in the output buffer (4 B x n_vocab a row, host memory)",
     "text tokens only (no multimodal chunks); with backend sampling the rows' logits stay on the device and the request fails by name",
     "the host computes a log-sum-exp and a top-k heap over the vocabulary for every prompt row: O(n_vocab) a row on one CPU thread"
    ],
    "rule_exceptions": [
     {
      "rule": "switch",
-     "why": "engaged per request by the prompt_logprobs field (0..20, default 0); without it the request runs as stock"
+     "why": "engaged per request by the prompt_logprobs field (0..256, default 0); without it the request runs as stock"
     },
     {
      "rule": "check",
@@ -1150,6 +1162,7 @@
   {
    "id": "absorb-h2-fixed-pieces",
    "path": "storage-tmp/absorb-20261204/H/tree2",
+   "at": "a331c0b80430f4c711cb068fc9c78404d781c556",
    "what": "a byte copy (.git left out) of the source boltbeam mods apply built as boltbeam-engines/llama.cpp/absorb-h2-20261204 from this commit's patches (boltbeam-runs/absorb-20261204/H-04-mods-apply.out); the count-only identity run H-05 uses that build",
    "contains": "every module of this base with every feature: kernels (ext-kernels, ext-kernels-window, graph-variants, graph-async-inst, pack-scatter), host (spec-draft-early, inject-dev-wait, sched-spin, output-reserve, ckpt-last, sched-async-inputs, sched-pack-inputs, draft-health, prompt-logprobs), attn (fattn-bias-vec, tile-q8), state (graph-cache), kv (kv-pad-pow2) on 8e23278c7",
    "apply": [
