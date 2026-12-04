@@ -74,18 +74,21 @@
     "ggml/src/ggml-backend.cpp",
     "ggml/src/ggml-cuda/ggml-cuda.cu",
     "src/llama-context.cpp",
-    "tools/server/server-context.cpp"
+    "tools/server/server-context.cpp",
+    "tools/server/server-schema.cpp",
+    "tools/server/server-task.cpp",
+    "tools/server/server-task.h"
    ],
    "lines": {
-    "added": 394,
-    "removed": 9
+    "added": 505,
+    "removed": 11
    },
    "budget": {
-    "added": 420,
-    "removed": 9
+    "added": 540,
+    "removed": 11
    },
    "static": {
-    "hunks_removing_stock_lines": 7
+    "hunks_removing_stock_lines": 9
    },
    "budget_raised": [
     {
@@ -122,6 +125,18 @@
       "removed": 9
      },
      "why": "sched-async-inputs, sched-pack-inputs (absorb-20261204, ported from b12681 onto this base's copy path): +129 -0 lines; budget by budget_rule",
+     "date": "2026-12-04"
+    },
+    {
+     "from": {
+      "added": 420,
+      "removed": 9
+     },
+     "to": {
+      "added": 540,
+      "removed": 11
+     },
+     "why": "draft-health, prompt-logprobs (absorb-20261204, asked by the main session for BoltBeam session-ab --draft-health and lossy-gate forced --shape prefill --rows all): +111 -2 lines; budget by budget_rule",
      "date": "2026-12-04"
     }
    ]
@@ -731,6 +746,85 @@
     "with GGML_SCHED_ASYNC_INPUTS_CHECK each input is flushed and read back alone"
    ],
    "rule_exceptions": []
+  },
+  {
+   "name": "draft-health",
+   "title": "one log line a verify window: each draft's stated chance and the accepted count",
+   "module": "host",
+   "engine": "llama.cpp",
+   "base": "8e23278c7",
+   "switch": null,
+   "switch_null_why": "engaged by the stock log verbosity (--log-verbosity 4 or more); below it nothing is computed or printed",
+   "check": null,
+   "reads": [],
+   "marker": "draft window:",
+   "depends_on": {
+    "apply": [],
+    "run": []
+   },
+   "output": {
+    "label": "untested",
+    "evidence": {
+     "run": "boltbeam-runs/absorb-20261204",
+     "numbers": "Built clean in storage-tmp/absorb-20261204/H (build5.log); not run on a model yet"
+    }
+   },
+   "exercised_by": "every speculative verify window of llama-server whose draft came from DFlash2 (the drafter that states a chance); BoltBeam session-ab --draft-health reads the line (data/engine_adapters.json draft_health: 'draft window: depth N accepted K conf c1,c2,...')",
+   "limits": [
+    "the chance is the drafter's softmax over its selector's top-k at the drafting temperature, at the drafted token, given the drafts before it: what the drafter states, not a full-vocabulary probability",
+    "only windows whose whole draft has a stated chance (a draft from an n-gram drafter prints nothing), and not the replayed window after a checkpoint restore",
+    "printed at debug level through the stock log (LOG_DBGV 4): the drafted tokens and replies are unchanged"
+   ],
+   "rule_exceptions": [
+    {
+     "rule": "switch",
+     "why": "engaged by the stock log verbosity (--log-verbosity 4 or more); below it nothing is computed or printed"
+    },
+    {
+     "rule": "check",
+     "why": "no check mode: it reads values the step already computed and changes no output"
+    }
+   ]
+  },
+  {
+   "name": "prompt-logprobs",
+   "title": "the logprob of every prompt token and the top-k of its row, on request",
+   "module": "host",
+   "engine": "llama.cpp",
+   "base": "8e23278c7",
+   "switch": null,
+   "switch_null_why": "engaged per request by the prompt_logprobs field (0..20, default 0); without it the request runs as stock",
+   "check": null,
+   "reads": [],
+   "marker": "prompt_logprobs",
+   "depends_on": {
+    "apply": [],
+    "run": []
+   },
+   "output": {
+    "label": "untested",
+    "evidence": {
+     "run": "boltbeam-runs/absorb-20261204",
+     "numbers": "Built clean in storage-tmp/absorb-20261204/H (build5.log); not run on a model yet"
+    }
+   },
+   "exercised_by": "a /completion request with prompt_logprobs = k > 0: every prompt row is an output row; the final response's prompt_logprobs is [null, {id, logprob, top: [[id, logprob], ...]}, ...], one entry per prompt token (the row before it predicts it), for BoltBeam lossy-gate forced --shape prefill --rows all",
+   "limits": [
+    "top-k only (k <= 20): the full vocabulary of every row does not fit; the logprobs are log-softmax of the target's logits (no sampling chain)",
+    "the prompt is processed again from its start (no prompt-cache reuse) so that every row is computed; the output buffer then holds n_batch rows of logits (4 B x n_vocab a row, host memory)",
+    "text tokens only (no multimodal chunks); with backend sampling the rows' logits stay on the device and the request fails by name",
+    "the host computes a log-sum-exp and a top-k heap over the vocabulary for every prompt row: O(n_vocab) a row on one CPU thread"
+   ],
+   "rule_exceptions": [
+    {
+     "rule": "switch",
+     "why": "engaged per request by the prompt_logprobs field (0..20, default 0); without it the request runs as stock"
+    },
+    {
+     "rule": "check",
+     "why": "no check mode: it reads values the step already computed and changes no output"
+    }
+   ]
   },
   {
    "name": "fattn-bias-vec",

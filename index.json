@@ -829,14 +829,14 @@
    ],
    "output": "untested",
    "patch": "engines/llama.cpp/8e23278c7/patches/host.patch",
-   "sha256": "63adc8b53717b06ef8dd92530919d72351aa8a91a546097cd00172acfeb9f3f6",
+   "sha256": "29fee8c6ff761983b7f83830d486e80090dbbbfb6f6f0fedd674d0ca571e827e",
    "lines": {
-    "added": 394,
-    "removed": 9
+    "added": 505,
+    "removed": 11
    },
    "budget": {
-    "added": 420,
-    "removed": 9
+    "added": 540,
+    "removed": 11
    },
    "files": [
     "common/speculative.cpp",
@@ -844,7 +844,10 @@
     "ggml/src/ggml-backend.cpp",
     "ggml/src/ggml-cuda/ggml-cuda.cu",
     "src/llama-context.cpp",
-    "tools/server/server-context.cpp"
+    "tools/server/server-context.cpp",
+    "tools/server/server-schema.cpp",
+    "tools/server/server-task.cpp",
+    "tools/server/server-task.h"
    ],
    "depends_on": {
     "apply": [],
@@ -882,14 +885,14 @@
    ],
    "output": "untested",
    "patch": "engines/llama.cpp/8e23278c7/patches/host.patch",
-   "sha256": "63adc8b53717b06ef8dd92530919d72351aa8a91a546097cd00172acfeb9f3f6",
+   "sha256": "29fee8c6ff761983b7f83830d486e80090dbbbfb6f6f0fedd674d0ca571e827e",
    "lines": {
-    "added": 394,
-    "removed": 9
+    "added": 505,
+    "removed": 11
    },
    "budget": {
-    "added": 420,
-    "removed": 9
+    "added": 540,
+    "removed": 11
    },
    "files": [
     "common/speculative.cpp",
@@ -897,7 +900,10 @@
     "ggml/src/ggml-backend.cpp",
     "ggml/src/ggml-cuda/ggml-cuda.cu",
     "src/llama-context.cpp",
-    "tools/server/server-context.cpp"
+    "tools/server/server-context.cpp",
+    "tools/server/server-schema.cpp",
+    "tools/server/server-task.cpp",
+    "tools/server/server-task.h"
    ],
    "depends_on": {
     "apply": [],
@@ -935,14 +941,14 @@
    ],
    "output": "untested",
    "patch": "engines/llama.cpp/8e23278c7/patches/host.patch",
-   "sha256": "63adc8b53717b06ef8dd92530919d72351aa8a91a546097cd00172acfeb9f3f6",
+   "sha256": "29fee8c6ff761983b7f83830d486e80090dbbbfb6f6f0fedd674d0ca571e827e",
    "lines": {
-    "added": 394,
-    "removed": 9
+    "added": 505,
+    "removed": 11
    },
    "budget": {
-    "added": 420,
-    "removed": 9
+    "added": 540,
+    "removed": 11
    },
    "files": [
     "common/speculative.cpp",
@@ -950,7 +956,10 @@
     "ggml/src/ggml-backend.cpp",
     "ggml/src/ggml-cuda/ggml-cuda.cu",
     "src/llama-context.cpp",
-    "tools/server/server-context.cpp"
+    "tools/server/server-context.cpp",
+    "tools/server/server-schema.cpp",
+    "tools/server/server-task.cpp",
+    "tools/server/server-task.h"
    ],
    "depends_on": {
     "apply": [],
@@ -988,14 +997,14 @@
    ],
    "output": "untested",
    "patch": "engines/llama.cpp/8e23278c7/patches/host.patch",
-   "sha256": "63adc8b53717b06ef8dd92530919d72351aa8a91a546097cd00172acfeb9f3f6",
+   "sha256": "29fee8c6ff761983b7f83830d486e80090dbbbfb6f6f0fedd674d0ca571e827e",
    "lines": {
-    "added": 394,
-    "removed": 9
+    "added": 505,
+    "removed": 11
    },
    "budget": {
-    "added": 420,
-    "removed": 9
+    "added": 540,
+    "removed": 11
    },
    "files": [
     "common/speculative.cpp",
@@ -1003,7 +1012,10 @@
     "ggml/src/ggml-backend.cpp",
     "ggml/src/ggml-cuda/ggml-cuda.cu",
     "src/llama-context.cpp",
-    "tools/server/server-context.cpp"
+    "tools/server/server-context.cpp",
+    "tools/server/server-schema.cpp",
+    "tools/server/server-task.cpp",
+    "tools/server/server-task.h"
    ],
    "depends_on": {
     "apply": [],
@@ -1043,14 +1055,14 @@
    ],
    "output": "untested",
    "patch": "engines/llama.cpp/8e23278c7/patches/host.patch",
-   "sha256": "63adc8b53717b06ef8dd92530919d72351aa8a91a546097cd00172acfeb9f3f6",
+   "sha256": "29fee8c6ff761983b7f83830d486e80090dbbbfb6f6f0fedd674d0ca571e827e",
    "lines": {
-    "added": 394,
-    "removed": 9
+    "added": 505,
+    "removed": 11
    },
    "budget": {
-    "added": 420,
-    "removed": 9
+    "added": 540,
+    "removed": 11
    },
    "files": [
     "common/speculative.cpp",
@@ -1058,7 +1070,10 @@
     "ggml/src/ggml-backend.cpp",
     "ggml/src/ggml-cuda/ggml-cuda.cu",
     "src/llama-context.cpp",
-    "tools/server/server-context.cpp"
+    "tools/server/server-context.cpp",
+    "tools/server/server-schema.cpp",
+    "tools/server/server-task.cpp",
+    "tools/server/server-task.h"
    ],
    "depends_on": {
     "apply": [],
@@ -1096,14 +1111,14 @@
    ],
    "output": "untested",
    "patch": "engines/llama.cpp/8e23278c7/patches/host.patch",
-   "sha256": "63adc8b53717b06ef8dd92530919d72351aa8a91a546097cd00172acfeb9f3f6",
+   "sha256": "29fee8c6ff761983b7f83830d486e80090dbbbfb6f6f0fedd674d0ca571e827e",
    "lines": {
-    "added": 394,
-    "removed": 9
+    "added": 505,
+    "removed": 11
    },
    "budget": {
-    "added": 420,
-    "removed": 9
+    "added": 540,
+    "removed": 11
    },
    "files": [
     "common/speculative.cpp",
@@ -1111,7 +1126,10 @@
     "ggml/src/ggml-backend.cpp",
     "ggml/src/ggml-cuda/ggml-cuda.cu",
     "src/llama-context.cpp",
-    "tools/server/server-context.cpp"
+    "tools/server/server-context.cpp",
+    "tools/server/server-schema.cpp",
+    "tools/server/server-task.cpp",
+    "tools/server/server-task.h"
    ],
    "depends_on": {
     "apply": [],
@@ -1150,14 +1168,14 @@
    ],
    "output": "untested",
    "patch": "engines/llama.cpp/8e23278c7/patches/host.patch",
-   "sha256": "63adc8b53717b06ef8dd92530919d72351aa8a91a546097cd00172acfeb9f3f6",
+   "sha256": "29fee8c6ff761983b7f83830d486e80090dbbbfb6f6f0fedd674d0ca571e827e",
    "lines": {
-    "added": 394,
-    "removed": 9
+    "added": 505,
+    "removed": 11
    },
    "budget": {
-    "added": 420,
-    "removed": 9
+    "added": 540,
+    "removed": 11
    },
    "files": [
     "common/speculative.cpp",
@@ -1165,7 +1183,10 @@
     "ggml/src/ggml-backend.cpp",
     "ggml/src/ggml-cuda/ggml-cuda.cu",
     "src/llama-context.cpp",
-    "tools/server/server-context.cpp"
+    "tools/server/server-context.cpp",
+    "tools/server/server-schema.cpp",
+    "tools/server/server-task.cpp",
+    "tools/server/server-task.h"
    ],
    "depends_on": {
     "apply": [],
@@ -1178,13 +1199,115 @@
    "module": "host"
   },
   {
+   "id": "llama.cpp/8e23278c7/draft-health",
+   "engine": "llama.cpp",
+   "version": "8e23278c7",
+   "name": "draft-health",
+   "title": "one log line a verify window: each draft's stated chance and the accepted count",
+   "state": "series",
+   "order": 13,
+   "applier": "git_apply",
+   "base": {
+    "kind": "git_commit",
+    "commit": "8e23278c7c36f4429fb237467d50e2935a91e655"
+   },
+   "switch": null,
+   "switch_null_why": "engaged by the stock log verbosity (--log-verbosity 4 or more); below it nothing is computed or printed",
+   "check": null,
+   "check_needs": [],
+   "marker": "draft window:",
+   "knobs": [],
+   "output": "untested",
+   "patch": "engines/llama.cpp/8e23278c7/patches/host.patch",
+   "sha256": "29fee8c6ff761983b7f83830d486e80090dbbbfb6f6f0fedd674d0ca571e827e",
+   "lines": {
+    "added": 505,
+    "removed": 11
+   },
+   "budget": {
+    "added": 540,
+    "removed": 11
+   },
+   "files": [
+    "common/speculative.cpp",
+    "common/speculative.h",
+    "ggml/src/ggml-backend.cpp",
+    "ggml/src/ggml-cuda/ggml-cuda.cu",
+    "src/llama-context.cpp",
+    "tools/server/server-context.cpp",
+    "tools/server/server-schema.cpp",
+    "tools/server/server-task.cpp",
+    "tools/server/server-task.h"
+   ],
+   "depends_on": {
+    "apply": [],
+    "run": []
+   },
+   "rule_exceptions": [
+    "switch",
+    "check"
+   ],
+   "module": "host"
+  },
+  {
+   "id": "llama.cpp/8e23278c7/prompt-logprobs",
+   "engine": "llama.cpp",
+   "version": "8e23278c7",
+   "name": "prompt-logprobs",
+   "title": "the logprob of every prompt token and the top-k of its row, on request",
+   "state": "series",
+   "order": 14,
+   "applier": "git_apply",
+   "base": {
+    "kind": "git_commit",
+    "commit": "8e23278c7c36f4429fb237467d50e2935a91e655"
+   },
+   "switch": null,
+   "switch_null_why": "engaged per request by the prompt_logprobs field (0..20, default 0); without it the request runs as stock",
+   "check": null,
+   "check_needs": [],
+   "marker": "prompt_logprobs",
+   "knobs": [],
+   "output": "untested",
+   "patch": "engines/llama.cpp/8e23278c7/patches/host.patch",
+   "sha256": "29fee8c6ff761983b7f83830d486e80090dbbbfb6f6f0fedd674d0ca571e827e",
+   "lines": {
+    "added": 505,
+    "removed": 11
+   },
+   "budget": {
+    "added": 540,
+    "removed": 11
+   },
+   "files": [
+    "common/speculative.cpp",
+    "common/speculative.h",
+    "ggml/src/ggml-backend.cpp",
+    "ggml/src/ggml-cuda/ggml-cuda.cu",
+    "src/llama-context.cpp",
+    "tools/server/server-context.cpp",
+    "tools/server/server-schema.cpp",
+    "tools/server/server-task.cpp",
+    "tools/server/server-task.h"
+   ],
+   "depends_on": {
+    "apply": [],
+    "run": []
+   },
+   "rule_exceptions": [
+    "switch",
+    "check"
+   ],
+   "module": "host"
+  },
+  {
    "id": "llama.cpp/8e23278c7/fattn-bias-vec",
    "engine": "llama.cpp",
    "version": "8e23278c7",
    "name": "fattn-bias-vec",
    "title": "indexed-bias attention, 2-N query columns: vec kernel on the stored K/V",
    "state": "series",
-   "order": 13,
+   "order": 15,
    "applier": "git_apply",
    "base": {
     "kind": "git_commit",
@@ -1237,7 +1360,7 @@
    "name": "tile-q8",
    "title": "indexed-bias tile attention reads q8_0 K/V in its tile load, no f16 copy",
    "state": "series",
-   "order": 14,
+   "order": 16,
    "applier": "git_apply",
    "base": {
     "kind": "git_commit",
@@ -1290,7 +1413,7 @@
    "name": "graph-cache",
    "title": "up to N built graphs of small one-sequence ubatches, reused without a build",
    "state": "series",
-   "order": 15,
+   "order": 17,
    "applier": "git_apply",
    "base": {
     "kind": "git_commit",
@@ -1347,7 +1470,7 @@
    "name": "kv-pad-pow2",
    "title": "ubatches of 1-16 tokens pad n_kv to a power of two",
    "state": "series",
-   "order": 16,
+   "order": 18,
    "applier": "git_apply",
    "base": {
     "kind": "git_commit",

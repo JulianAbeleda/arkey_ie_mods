@@ -4,7 +4,7 @@
  "margin_rule": "cap = measured + ceil(measured / series mods): room for one more average mod, from set {measured, mods}. In a folder with modules the metrics are measured on the module patches and mods counts the feature rows",
  "caps": {
   "total_lines": {
-   "cap": 2379,
+   "cap": 2492,
    "set": {
     "measured": 1046,
     "mods": 2,
@@ -24,6 +24,14 @@
      "to": 2379,
      "measured": 2379,
      "why": "absorb-20261204 fixed-path pieces in their existing modules: host +129 (sched-async-inputs, sched-pack-inputs, ported from b12681), kernels +50 (pack-scatter, from b12681), kv module +19 -6 (kv-pad-pow2, b12521's kv module, first feature on this base); each off by default",
+     "date": "2026-12-04",
+     "approved": "Owner-approved 2026-11-21"
+    },
+    {
+     "from": 2379,
+     "to": 2492,
+     "measured": 2492,
+     "why": "absorb-20261204: host module +111 -2 (draft-health: the per-window draft-chance log line BoltBeam session-ab --draft-health reads; prompt-logprobs: top-k logprobs of every prompt row on request, for lossy-gate forced prefill); each engaged only by log verbosity or a request field",
      "date": "2026-12-04",
      "approved": "Owner-approved 2026-11-21"
     }

@@ -1,5 +1,5 @@
 diff --git a/common/speculative.cpp b/common/speculative.cpp
-index db54aef53..145eb610f 100644
+index db54aef53..2dbd38d48 100644
 --- a/common/speculative.cpp
 +++ b/common/speculative.cpp
 @@ -212,6 +212,11 @@ struct common_speculative_impl {
@@ -47,7 +47,7 @@ index db54aef53..145eb610f 100644
  
          for (llama_seq_id seq_id = 0; seq_id < (llama_seq_id) n_seq; ++seq_id) {
              auto & dp = dparams[seq_id];
-@@ -1690,15 +1709,29 @@ struct common_speculative_impl_draft_dflash2 final : public common_speculative_i
+@@ -1690,16 +1709,30 @@ struct common_speculative_impl_draft_dflash2 final : public common_speculative_i
          }
  
          if (batch.size() == 0) {
@@ -67,18 +67,41 @@ index db54aef53..145eb610f 100644
 +
 +    void draft(common_speculative_draft_params_vec & dparams) override {
 +        if (!launched && !launch(dparams)) {
-             return;
-         }
-+        launched = false;
-+        if (launched_rc != 0) {
 +            return;
 +        }
-+
-+        auto & ctx_dft = params.ctx_dft;
++        launched = false;
++        if (launched_rc != 0) {
+             return;
+         }
  
++        auto & ctx_dft = params.ctx_dft;
++
          for (llama_seq_id seq_id = 0; seq_id < (llama_seq_id) n_seq; ++seq_id) {
              if (i_block_beg[seq_id] < 0) {
-@@ -2887,6 +2920,10 @@ struct common_speculative {
+                 continue;
+@@ -1776,11 +1809,21 @@ struct common_speculative_impl_draft_dflash2 final : public common_speculative_i
+                         q.push_back({ (llama_token) row[k], scores[k], probs[k] });
+                     }
+                 }
++                // host mod draft-health: the stated chance of the drafted token, softmax over the selector's top-k at the
++                // drafting temperature (read from the same scores; the draft is unchanged)
++                if (common_log_get_verbosity_thold() >= 4) {
++                    float sum = 0.0f;
++                    for (int32_t k = 0; k < top_k; ++k) {
++                        sum += std::exp((scores[k] - scores[predecessor]) / temp);
++                    }
++                    dp.conf.push_back(1.0f / sum);
++                }
+                 result.push_back((llama_token) row[predecessor]);
+             }
+ 
+             if (result.size() < (size_t) params.n_min) {
+                 result.clear();
++                dp.conf.clear();
+                 if (sample) {
+                     dp.result_q->clear();
+                 }
+@@ -2887,6 +2930,10 @@ struct common_speculative {
      std::vector<common_speculative_impl *> impl_last;
  
      std::vector<double> synth_probs;
@@ -89,9 +112,17 @@ index db54aef53..145eb610f 100644
  };
  
  static common_ngram_map get_common_ngram_map(
-@@ -3585,6 +3622,15 @@ void common_speculative_draft(common_speculative * spec) {
+@@ -3584,7 +3631,23 @@ void common_speculative_draft(common_speculative * spec) {
+         }
      }
  
++    // host mod draft-health: the chances belong to this draft only
++    for (auto & dp : dparams) {
++        if (dp.drafting) {
++            dp.conf.clear();
++        }
++    }
++
      for (auto & impl : spec->impls) {
 +        // host mod spec-draft-early: resume at the drafter whose pass is in flight, or stop at the first that submits one
 +        if (spec->resume && spec->resume != impl.get()) {
@@ -105,7 +136,7 @@ index db54aef53..145eb610f 100644
          {
              common_time_meas tm(impl->t_draft_us, !impl->gen_perf);
              impl->draft(dparams);
-@@ -3651,6 +3697,35 @@ void common_speculative_draft(common_speculative * spec) {
+@@ -3651,6 +3714,35 @@ void common_speculative_draft(common_speculative * spec) {
      }
  }
  
@@ -142,10 +173,21 @@ index db54aef53..145eb610f 100644
      common_speculative_impl * impl = spec->impl_last[seq_id];
  
 diff --git a/common/speculative.h b/common/speculative.h
-index 949114f35..5d07266a5 100644
+index 949114f35..05b1ecdc3 100644
 --- a/common/speculative.h
 +++ b/common/speculative.h
-@@ -92,6 +92,11 @@ bool common_speculative_process(common_speculative * spec, const common_batch &
+@@ -79,6 +79,10 @@ struct common_speculative_draft_params {
+     // the target's temp and seed, read only when the drafter samples probabilistically
+     float    temp = 1.0f;
+     uint32_t seed = LLAMA_DEFAULT_SEED;
++
++    // host mod draft-health: at log verbosity >= 4, the drafter's stated chance of each token of the last draft (given the
++    // ones before it), empty when the drafter states none; never read by the drafting itself
++    std::vector<float> conf;
+ };
+ 
+ common_speculative_draft_params & common_speculative_get_draft_params(common_speculative * spec, llama_seq_id seq_id);
+@@ -92,6 +96,11 @@ bool common_speculative_process(common_speculative * spec, const common_batch &
  // generate drafts for the sequences specified with `common_speculative_get_draft_params`
  void common_speculative_draft(common_speculative * spec);
  
@@ -403,7 +445,7 @@ index 35308bf3e..8e8018bea 100644
              LLAMA_LOG_ERROR("%s: failed to allocate output buffer of size %.2f MiB\n", __func__, new_size / (1024.0 * 1024.0));
              return 0;
 diff --git a/tools/server/server-context.cpp b/tools/server/server-context.cpp
-index a9040260c..33a84b213 100644
+index a9040260c..b4a9b9f3b 100644
 --- a/tools/server/server-context.cpp
 +++ b/tools/server/server-context.cpp
 @@ -27,6 +27,7 @@
@@ -467,7 +509,18 @@ index a9040260c..33a84b213 100644
  
      // TODO: move members that belong to the task (such as `generated`, `has_new_line`) to task_results_state
      //       see https://github.com/ggml-org/llama.cpp/pull/18283#issuecomment-3710175837
-@@ -448,6 +488,11 @@ struct server_slot {
+@@ -335,6 +375,10 @@ struct server_slot {
+ 
+     std::vector<completion_token_output> generated_token_probs;
+ 
++    // host mod prompt-logprobs: the batch index and prompt index of each prompt row still to read, and the rows read
++    std::vector<std::pair<int32_t, int32_t>> plp_rows;
++    json plp_out;
++
+     bool has_next_token = true;
+     bool has_new_line   = false;
+     bool truncated      = false;
+@@ -448,12 +492,19 @@ struct server_slot {
          n_sent_text    = 0;
  
          if (can_speculate()) {
@@ -479,7 +532,15 @@ index a9040260c..33a84b213 100644
              spec_draft.clear();
              spec_i_batch.clear();
              spec_ckpt.clear();
-@@ -1126,6 +1171,8 @@ private:
+         }
+         generated_tokens.clear();
+         generated_token_probs.clear();
++        plp_rows.clear();
++        plp_out = json();
+         json_schema = json();
+ 
+         task_prev = std::move(task);
+@@ -1126,6 +1177,8 @@ private:
      std::vector<server_slot> slots;
  
      int trace = 0;        // env: LLAMA_TRACE
@@ -488,7 +549,7 @@ index a9040260c..33a84b213 100644
      int slots_debug = 0;  // env: LLAMA_SERVER_SLOTS_DEBUG
      int slots_n_diff = 0; // env: LLAMA_SERVER_SLOTS_N_DIFF
  
-@@ -1580,6 +1627,11 @@ private:
+@@ -1580,6 +1633,11 @@ private:
          }
  
          {
@@ -500,7 +561,17 @@ index a9040260c..33a84b213 100644
              const char * LLAMA_TRACE = getenv("LLAMA_TRACE");
              trace = LLAMA_TRACE ? atoi(LLAMA_TRACE) : 0;
  
-@@ -2692,6 +2744,22 @@ private:
+@@ -2418,6 +2476,9 @@ private:
+         res->stopping_word         = slot.stopping_word;
+         res->stop                  = slot.stop;
+         res->post_sampling_probs   = slot.task->params.post_sampling_probs;
++        if (!slot.plp_out.is_null()) {
++            res->prompt_logprobs = std::move(slot.plp_out);   // host mod prompt-logprobs
++        }
+ 
+         res->verbose           = slot.task->params.verbose;
+         res->stream            = slot.task->params.stream;
+@@ -2692,6 +2753,22 @@ private:
          return true;
      }
  
@@ -523,7 +594,7 @@ index a9040260c..33a84b213 100644
      // n_tokens_cur: the number of tokens added to the batch for the current slot
      void create_checkpoint(server_slot & slot, const int64_t n_tokens_cur, llama_pos pos_min, llama_pos pos_max) {
          const int id_task = slot.task->id;
-@@ -2708,6 +2776,7 @@ private:
+@@ -2708,6 +2785,7 @@ private:
                  SLT_TRC(slot, "erasing context checkpoint too close to an earlier one (pos_min = %d, pos_max = %d, n_tokens = %" PRId64 ", size = %.3f MiB)\n",
                          cur.pos_min, cur.pos_max, cur.n_tokens, (float) cur.size() / 1024 / 1024);
  
@@ -531,7 +602,7 @@ index a9040260c..33a84b213 100644
                  it = slot.prompt.checkpoints.erase(it);
                  continue;
              }
-@@ -2723,6 +2792,7 @@ private:
+@@ -2723,6 +2801,7 @@ private:
              SLT_WRN(slot, "erasing old context checkpoint (pos_min = %d, pos_max = %d, n_tokens = %" PRId64 ", size = %.3f MiB)\n",
                      cur.pos_min, cur.pos_max, cur.n_tokens, (float) cur.size() / 1024 / 1024);
  
@@ -539,7 +610,7 @@ index a9040260c..33a84b213 100644
              slot.prompt.checkpoints.erase(slot.prompt.checkpoints.begin());
          }
  
-@@ -2732,6 +2802,7 @@ private:
+@@ -2732,6 +2811,7 @@ private:
              for (auto it = slot.prompt.checkpoints.begin(); it != slot.prompt.checkpoints.end(); ) {
                  if ((*it)->n_tokens == n_tokens_new) {
                      SLT_TRC(slot, "superseding context checkpoint at n_tokens = %" PRId64 "\n", (*it)->n_tokens);
@@ -547,7 +618,7 @@ index a9040260c..33a84b213 100644
                      it = slot.prompt.checkpoints.erase(it);
                  } else {
                      ++it;
-@@ -2749,7 +2820,35 @@ private:
+@@ -2749,7 +2829,35 @@ private:
          //       this is not true for SWA models: https://github.com/ggml-org/llama.cpp/pull/24411#issuecomment-4677983225
          cur.update_pos(slot.prompt.n_tokens() - n_tokens_cur, pos_min, pos_max);
  
@@ -584,7 +655,7 @@ index a9040260c..33a84b213 100644
          cur.update_dft(ctx_dft, slot.id, LLAMA_STATE_SEQ_FLAGS_PARTIAL_ONLY);
          // stash the draft's speculative state with the checkpoint
          common_speculative_get_state(spec.get(), slot.id, cur.data_spec);
-@@ -3836,6 +3935,13 @@ private:
+@@ -3836,6 +3944,13 @@ private:
  
              generating.push_back(&slot);
  
@@ -598,7 +669,30 @@ index a9040260c..33a84b213 100644
              if (spec) {
                  common_speculative_get_draft_params(spec.get(), slot.id).drafting = false;
  
-@@ -4546,6 +4652,13 @@ private:
+@@ -4082,7 +4197,8 @@ private:
+                                 return;
+                             }
+ 
+-                            if (slot.task->params.cache_prompt && !slot.task->is_stateless()) {
++                            // host mod prompt-logprobs: every prompt row is computed again
++                            if (slot.task->params.cache_prompt && !slot.task->is_stateless() && slot.task->params.prompt_logprobs == 0) {
+                                 // reuse any previously computed tokens that are common with the new prompt
+                                 n_past = slot.prompt.tokens.get_common_prefix(input_tokens);
+ 
+@@ -4451,8 +4567,11 @@ private:
+                         add_ok &= batch.add(slot.id,
+                             cur_tok,
+                             /* pos       = */ slot.prompt.tokens.pos_next(),
+-                            /* output    = */ slot.need_embd(),
++                            /* output    = */ slot.need_embd() || slot.task->params.prompt_logprobs > 0,
+                             /* is_prompt = */ true);
++                        if (slot.task->params.prompt_logprobs > 0) {   // host mod prompt-logprobs
++                            slot.plp_rows.emplace_back(batch.size() - 1, slot.prompt.n_tokens());
++                        }
+                         if (!slot.task->decision.order.empty()) {
+                             batch.set_decision_order(batch.size() - 1, slot.task->decision.order[slot.prompt.n_tokens()]);
+                         }
+@@ -4546,6 +4665,13 @@ private:
                              slot.prompt.checkpoints.empty() ||
                              is_last_user_message || near_prompt_end ||
                              n_tokens_start > slot.prompt.checkpoints.back()->n_tokens + params_base.checkpoint_min_step);
@@ -612,7 +706,7 @@ index a9040260c..33a84b213 100644
                      SLT_DBG(slot, "main/do_checkpoint = %s, pos_min = %d, pos_max = %d\n", do_checkpoint ? "yes" : "no", pos_min, pos_max);
  
                      // note: we create the checkpoint before calling llama_decode(), so the current batch is not
-@@ -4659,8 +4772,15 @@ private:
+@@ -4659,8 +4785,15 @@ private:
          // yield to the queue, so we can still handle metrics tasks while decoding
          // note: the sync is done here too, so that the wait is also covered by the yield
          int ret = 0;
@@ -628,7 +722,7 @@ index a9040260c..33a84b213 100644
              if (ret == 0 && has_output) {
                  llama_synchronize(ctx_tgt);
              }
-@@ -4725,7 +4845,7 @@ private:
+@@ -4725,7 +4858,7 @@ private:
          if (spec) {
              bool ok = true;
              queue_tasks.yield_to_queue([&]() {
@@ -637,7 +731,87 @@ index a9040260c..33a84b213 100644
              });
  
              if (!ok) {
-@@ -5003,6 +5123,37 @@ private:
+@@ -4785,6 +4918,59 @@ private:
+                 slot.task->params.sampling.preserved_tokens.find(token) != slot.task->params.sampling.preserved_tokens.end();
+         };
+ 
++        // host mod prompt-logprobs: the rows of this sub-batch, each predicting the next prompt token
++        iterate(slots, [&](server_slot & slot) {
++            if (slot.plp_rows.empty()) {
++                return;
++            }
++            const int32_t k_top = slot.task->params.prompt_logprobs;
++            const int32_t n_vocab = llama_vocab_n_tokens(vocab);
++            if (slot.plp_out.is_null()) {
++                slot.plp_out = json::array({ nullptr });   // the first prompt token has no row before it
++            }
++            std::vector<std::pair<float, llama_token>> top;
++            size_t n_done = 0;
++            for (const auto & [bi, ip] : slot.plp_rows) {
++                if (!is_inside_view(bi)) {
++                    break;
++                }
++                n_done++;
++                if (ip + 1 >= (int32_t) slot.task->n_tokens()) {
++                    continue;   // the last prompt row predicts the first generated token
++                }
++                const float * logits = llama_get_logits_ith(ctx_tgt, bi - off);
++                if (logits == nullptr) {
++                    throw std::runtime_error("prompt_logprobs: no logits for a prompt row (backend sampling keeps them on the device)");
++                }
++                float mx = logits[0];
++                for (int32_t t = 1; t < n_vocab; ++t) {
++                    mx = std::max(mx, logits[t]);
++                }
++                double sum = 0.0;
++                top.clear();
++                for (int32_t t = 0; t < n_vocab; ++t) {
++                    sum += std::exp((double) logits[t] - mx);
++                    if ((int32_t) top.size() < k_top || logits[t] > top.front().first) {
++                        if ((int32_t) top.size() == k_top) {
++                            std::pop_heap(top.begin(), top.end(), std::greater<>());
++                            top.pop_back();
++                        }
++                        top.emplace_back(logits[t], t);
++                        std::push_heap(top.begin(), top.end(), std::greater<>());
++                    }
++                }
++                const double lse = mx + std::log(sum);
++                std::sort(top.begin(), top.end(), std::greater<>());
++                json tj = json::array();
++                for (const auto & [l, t] : top) {
++                    tj.push_back(json::array({ t, l - lse }));
++                }
++                const llama_token next = slot.task->tokens[ip + 1];
++                slot.plp_out.push_back(json { {"id", next}, {"logprob", logits[next] - lse}, {"top", std::move(tj)} });
++            }
++            slot.plp_rows.erase(slot.plp_rows.begin(), slot.plp_rows.begin() + n_done);
++        });
++
+         iterate(slots, [&](server_slot & slot) {
+             // optionally send prompt processing progress
+             if (slot.state == SLOT_STATE_PROCESSING_PROMPT || slot.state == SLOT_STATE_DONE_PROMPT) {
+@@ -4926,6 +5112,19 @@ private:
+ 
+                 GGML_ASSERT(accepted.size() >= 1);
+ 
++                // host mod draft-health (log verbosity >= 4): one line a verify window, each verified draft's stated chance
++                // in order and how many the target accepted (BoltBeam session-ab --draft-health reads it)
++                if (common_log_get_verbosity_thold() >= 4 && !slot.spec_is_replay) {
++                    const auto & conf = common_speculative_get_draft_params(spec.get(), slot.id).conf;
++                    if (conf.size() >= n_draft) {
++                        std::string cs;
++                        for (size_t j = 0; j < n_draft; ++j) {
++                            cs += string_format(j ? ",%.4f" : "%.4f", conf[j]);
++                        }
++                        LOG_DBGV(4, "draft window: depth %zu accepted %zu conf %s\n", n_draft, accepted.size() - 1, cs.c_str());
++                    }
++                }
++
+                 const uint32_t n_rollback = slot.spec_draft.size() + 1 - accepted.size();
+ 
+                 // the recurrent snapshots are only guaranteed for batches of up to n_rs_seq + 1 tokens, so a longer draft uses its checkpoint
+@@ -5003,6 +5202,37 @@ private:
  
              slot.mem.seq_rm(slot.id, slot.prompt.tokens.pos_next(), -1);
  
@@ -675,3 +849,52 @@ index a9040260c..33a84b213 100644
              for (size_t i = 0; i < ids.size(); ++i) {
                  completion_token_output result;
  
+diff --git a/tools/server/server-schema.cpp b/tools/server/server-schema.cpp
+index ccae2458b..403baf659 100644
+--- a/tools/server/server-schema.cpp
++++ b/tools/server/server-schema.cpp
+@@ -192,6 +192,10 @@ std::vector<std::unique_ptr<field>> make_llama_cmpl_schema(const common_params &
+     add((new field_bool("post_sampling_probs", params.post_sampling_probs))
+         ->set_desc("Return probabilities of top n_probs tokens after applying the sampling chain"));
+ 
++    add((new field_num("prompt_logprobs", params.prompt_logprobs))
++        ->set_hard_limits(0, 20)
++        ->set_desc("host mod prompt-logprobs: if greater than 0, the logprob of every prompt token and the top N of its row (the prompt is processed again, no cache reuse)"));
++
+     //
+     // Speculative decoding params
+     //
+diff --git a/tools/server/server-task.cpp b/tools/server/server-task.cpp
+index 595e57ffb..d1b4b5ca4 100644
+--- a/tools/server/server-task.cpp
++++ b/tools/server/server-task.cpp
+@@ -351,6 +351,9 @@ json server_task_result_cmpl_final::to_json_non_oaicompat() {
+     if (!stream && !probs_output.empty()) {
+         res["completion_probabilities"] = completion_token_output::probs_vector_to_json(probs_output, post_sampling_probs);
+     }
++    if (!prompt_logprobs.is_null()) {
++        res["prompt_logprobs"] = std::move(prompt_logprobs);   // host mod prompt-logprobs
++    }
+     return response_fields.empty() ? res : json_get_nested_values(response_fields, res);
+ }
+ 
+diff --git a/tools/server/server-task.h b/tools/server/server-task.h
+index 234cd36e1..9f28b476a 100644
+--- a/tools/server/server-task.h
++++ b/tools/server/server-task.h
+@@ -101,6 +101,7 @@ struct task_params {
+ 
+     bool timings_per_token   = false;
+     bool post_sampling_probs = false;
++    int32_t prompt_logprobs  = 0;   // host mod prompt-logprobs: top-k logprobs of every prompt row (0 = off)
+ 
+     struct common_params_sampling sampling;
+     struct common_params_speculative speculative;
+@@ -429,6 +430,7 @@ struct server_task_result_cmpl_final : server_task_result {
+ 
+     bool post_sampling_probs;
+     std::vector<completion_token_output> probs_output;
++    json prompt_logprobs;   // host mod prompt-logprobs: null unless the request asked for it
+     std::vector<std::string>  response_fields;
+ 
+     task_params generation_params;
