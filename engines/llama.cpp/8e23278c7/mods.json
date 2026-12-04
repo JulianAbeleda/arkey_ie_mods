@@ -80,15 +80,15 @@
     "tools/server/server-task.h"
    ],
    "lines": {
-    "added": 523,
-    "removed": 11
+    "added": 540,
+    "removed": 12
    },
    "budget": {
-    "added": 540,
-    "removed": 11
+    "added": 570,
+    "removed": 12
    },
    "static": {
-    "hunks_removing_stock_lines": 9
+    "hunks_removing_stock_lines": 10
    },
    "budget_raised": [
     {
@@ -149,6 +149,18 @@
       "removed": 11
      },
      "why": "prompt-logprobs: top-k cap 20 -> 256 and the prompt_logprobs_from / _to row range (asked by the main session for lossy-gate forced --shape prefill --rows all): +18 lines, within the budget",
+     "date": "2026-12-04"
+    },
+    {
+     "from": {
+      "added": 540,
+      "removed": 11
+     },
+     "to": {
+      "added": 570,
+      "removed": 12
+     },
+     "why": "fixes from agent G runs: prompt-logprobs caps the output rows a batch at n_outputs_max (the server sizes it from the speculative limits; it aborted at 199,680 rows) and LLAMA_PROMPT_LOGPROBS_ROWS raises the limit; draft-health prints at info level (a debug line is dropped below verbosity 5): +17 -1 lines",
      "date": "2026-12-04"
     }
    ]
@@ -785,7 +797,7 @@
    "limits": [
     "the chance is the drafter's softmax over its selector's top-k at the drafting temperature, at the drafted token, given the drafts before it: what the drafter states, not a full-vocabulary probability",
     "only windows whose whole draft has a stated chance (a draft from an n-gram drafter prints nothing), and not the replayed window after a checkpoint restore",
-    "printed at debug level through the stock log (LOG_DBGV 4): the drafted tokens and replies are unchanged"
+    "printed at info level through the stock log when the verbosity is 4 or more (LOG_INFV 4; a debug-level line is dropped below verbosity 5): the drafted tokens and replies are unchanged"
    ],
    "rule_exceptions": [
     {
@@ -807,7 +819,9 @@
    "switch": null,
    "switch_null_why": "engaged per request by the prompt_logprobs field (0..256, default 0); without it the request runs as stock",
    "check": null,
-   "reads": [],
+   "reads": [
+    "LLAMA_PROMPT_LOGPROBS_ROWS"
+   ],
    "marker": "prompt_logprobs",
    "depends_on": {
     "apply": [],
@@ -825,7 +839,8 @@
     "top-k only (k <= 256): the full vocabulary of every row does not fit; the logprobs are log-softmax of the target's logits (no sampling chain). An empty range returns no prompt_logprobs field",
     "the prompt is processed again from its start (no prompt-cache reuse) so that every row is computed; only the rows in the range are output rows, up to n_batch of them in the output buffer (4 B x n_vocab a row, host memory)",
     "text tokens only (no multimodal chunks); with backend sampling the rows' logits stay on the device and the request fails by name",
-    "the host computes a log-sum-exp and a top-k heap over the vocabulary for every prompt row: O(n_vocab) a row on one CPU thread"
+    "the host computes a log-sum-exp and a top-k heap over the vocabulary for every prompt row: O(n_vocab) a row on one CPU thread",
+    "a batch outputs at most the context's n_outputs_max rows (the server sizes it from the speculative limits, not -b), so a request reads that many rows a batch and the prompt runs in smaller batches; LLAMA_PROMPT_LOGPROBS_ROWS=N at load raises the limit to N (at most n_batch; the output buffer and the reserve then hold N rows); with backend sampling the per-sequence limit still refuses the batch"
    ],
    "rule_exceptions": [
     {
@@ -1176,6 +1191,7 @@
   {
    "id": "absorb-h3-prompt-rows",
    "path": "storage-tmp/absorb-20261204/H/tree3",
+   "at": "ca5b1c2b8062b9c627f3431f7f77385d892bc73f",
    "what": "a byte copy (.git left out) of the source boltbeam mods apply built as boltbeam-engines/llama.cpp/absorb-h3-20261204 from this commit's patches (boltbeam-runs/absorb-20261204/H-06-mods-apply.out), for agent G's lossy-gate forced prefill",
    "contains": "every module of this base with every feature: kernels (ext-kernels, ext-kernels-window, graph-variants, graph-async-inst, pack-scatter), host (spec-draft-early, inject-dev-wait, sched-spin, output-reserve, ckpt-last, sched-async-inputs, sched-pack-inputs, draft-health, prompt-logprobs), attn (fattn-bias-vec, tile-q8), state (graph-cache), kv (kv-pad-pow2) on 8e23278c7",
    "apply": [

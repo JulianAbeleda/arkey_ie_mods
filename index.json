@@ -829,14 +829,14 @@
    ],
    "output": "untested",
    "patch": "engines/llama.cpp/8e23278c7/patches/host.patch",
-   "sha256": "7fd96610f8e24c96ebdae39b1ad1a63a0a22fd651f0f2b252dc61b41d210a25a",
+   "sha256": "08d0dfdcdd0dc31b7fd344263c34917f281c79b152e670402b273697a2cd30a2",
    "lines": {
-    "added": 523,
-    "removed": 11
+    "added": 540,
+    "removed": 12
    },
    "budget": {
-    "added": 540,
-    "removed": 11
+    "added": 570,
+    "removed": 12
    },
    "files": [
     "common/speculative.cpp",
@@ -885,14 +885,14 @@
    ],
    "output": "untested",
    "patch": "engines/llama.cpp/8e23278c7/patches/host.patch",
-   "sha256": "7fd96610f8e24c96ebdae39b1ad1a63a0a22fd651f0f2b252dc61b41d210a25a",
+   "sha256": "08d0dfdcdd0dc31b7fd344263c34917f281c79b152e670402b273697a2cd30a2",
    "lines": {
-    "added": 523,
-    "removed": 11
+    "added": 540,
+    "removed": 12
    },
    "budget": {
-    "added": 540,
-    "removed": 11
+    "added": 570,
+    "removed": 12
    },
    "files": [
     "common/speculative.cpp",
@@ -941,14 +941,14 @@
    ],
    "output": "untested",
    "patch": "engines/llama.cpp/8e23278c7/patches/host.patch",
-   "sha256": "7fd96610f8e24c96ebdae39b1ad1a63a0a22fd651f0f2b252dc61b41d210a25a",
+   "sha256": "08d0dfdcdd0dc31b7fd344263c34917f281c79b152e670402b273697a2cd30a2",
    "lines": {
-    "added": 523,
-    "removed": 11
+    "added": 540,
+    "removed": 12
    },
    "budget": {
-    "added": 540,
-    "removed": 11
+    "added": 570,
+    "removed": 12
    },
    "files": [
     "common/speculative.cpp",
@@ -997,14 +997,14 @@
    ],
    "output": "untested",
    "patch": "engines/llama.cpp/8e23278c7/patches/host.patch",
-   "sha256": "7fd96610f8e24c96ebdae39b1ad1a63a0a22fd651f0f2b252dc61b41d210a25a",
+   "sha256": "08d0dfdcdd0dc31b7fd344263c34917f281c79b152e670402b273697a2cd30a2",
    "lines": {
-    "added": 523,
-    "removed": 11
+    "added": 540,
+    "removed": 12
    },
    "budget": {
-    "added": 540,
-    "removed": 11
+    "added": 570,
+    "removed": 12
    },
    "files": [
     "common/speculative.cpp",
@@ -1055,14 +1055,14 @@
    ],
    "output": "untested",
    "patch": "engines/llama.cpp/8e23278c7/patches/host.patch",
-   "sha256": "7fd96610f8e24c96ebdae39b1ad1a63a0a22fd651f0f2b252dc61b41d210a25a",
+   "sha256": "08d0dfdcdd0dc31b7fd344263c34917f281c79b152e670402b273697a2cd30a2",
    "lines": {
-    "added": 523,
-    "removed": 11
+    "added": 540,
+    "removed": 12
    },
    "budget": {
-    "added": 540,
-    "removed": 11
+    "added": 570,
+    "removed": 12
    },
    "files": [
     "common/speculative.cpp",
@@ -1111,14 +1111,14 @@
    ],
    "output": "untested",
    "patch": "engines/llama.cpp/8e23278c7/patches/host.patch",
-   "sha256": "7fd96610f8e24c96ebdae39b1ad1a63a0a22fd651f0f2b252dc61b41d210a25a",
+   "sha256": "08d0dfdcdd0dc31b7fd344263c34917f281c79b152e670402b273697a2cd30a2",
    "lines": {
-    "added": 523,
-    "removed": 11
+    "added": 540,
+    "removed": 12
    },
    "budget": {
-    "added": 540,
-    "removed": 11
+    "added": 570,
+    "removed": 12
    },
    "files": [
     "common/speculative.cpp",
@@ -1168,14 +1168,14 @@
    ],
    "output": "untested",
    "patch": "engines/llama.cpp/8e23278c7/patches/host.patch",
-   "sha256": "7fd96610f8e24c96ebdae39b1ad1a63a0a22fd651f0f2b252dc61b41d210a25a",
+   "sha256": "08d0dfdcdd0dc31b7fd344263c34917f281c79b152e670402b273697a2cd30a2",
    "lines": {
-    "added": 523,
-    "removed": 11
+    "added": 540,
+    "removed": 12
    },
    "budget": {
-    "added": 540,
-    "removed": 11
+    "added": 570,
+    "removed": 12
    },
    "files": [
     "common/speculative.cpp",
@@ -1219,14 +1219,14 @@
    "knobs": [],
    "output": "untested",
    "patch": "engines/llama.cpp/8e23278c7/patches/host.patch",
-   "sha256": "7fd96610f8e24c96ebdae39b1ad1a63a0a22fd651f0f2b252dc61b41d210a25a",
+   "sha256": "08d0dfdcdd0dc31b7fd344263c34917f281c79b152e670402b273697a2cd30a2",
    "lines": {
-    "added": 523,
-    "removed": 11
+    "added": 540,
+    "removed": 12
    },
    "budget": {
-    "added": 540,
-    "removed": 11
+    "added": 570,
+    "removed": 12
    },
    "files": [
     "common/speculative.cpp",
@@ -1267,17 +1267,19 @@
    "check": null,
    "check_needs": [],
    "marker": "prompt_logprobs",
-   "knobs": [],
+   "knobs": [
+    "LLAMA_PROMPT_LOGPROBS_ROWS"
+   ],
    "output": "untested",
    "patch": "engines/llama.cpp/8e23278c7/patches/host.patch",
-   "sha256": "7fd96610f8e24c96ebdae39b1ad1a63a0a22fd651f0f2b252dc61b41d210a25a",
+   "sha256": "08d0dfdcdd0dc31b7fd344263c34917f281c79b152e670402b273697a2cd30a2",
    "lines": {
-    "added": 523,
-    "removed": 11
+    "added": 540,
+    "removed": 12
    },
    "budget": {
-    "added": 540,
-    "removed": 11
+    "added": 570,
+    "removed": 12
    },
    "files": [
     "common/speculative.cpp",

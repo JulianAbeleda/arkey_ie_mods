@@ -445,7 +445,7 @@ index 35308bf3e..8e8018bea 100644
              LLAMA_LOG_ERROR("%s: failed to allocate output buffer of size %.2f MiB\n", __func__, new_size / (1024.0 * 1024.0));
              return 0;
 diff --git a/tools/server/server-context.cpp b/tools/server/server-context.cpp
-index a9040260c..919e2a992 100644
+index a9040260c..2b28e47e3 100644
 --- a/tools/server/server-context.cpp
 +++ b/tools/server/server-context.cpp
 @@ -27,6 +27,7 @@
@@ -556,7 +556,21 @@ index a9040260c..919e2a992 100644
      int slots_debug = 0;  // env: LLAMA_SERVER_SLOTS_DEBUG
      int slots_n_diff = 0; // env: LLAMA_SERVER_SLOTS_N_DIFF
  
-@@ -1580,6 +1640,11 @@ private:
+@@ -1229,7 +1289,12 @@ private:
+         const bool is_resume = sleeping;
+ 
+         params_base = params;
+-        const auto output_limits = server_output_limits(params_base);
++        auto output_limits = server_output_limits(params_base);
++        // host mod prompt-logprobs: LLAMA_PROMPT_LOGPROBS_ROWS=N lets a batch output up to N rows (at most n_batch), so a
++        // prompt_logprobs request reads N prompt rows a batch (unset: the stock limit, a request then takes smaller batches)
++        if (const char * v = getenv("LLAMA_PROMPT_LOGPROBS_ROWS"); v != nullptr && atoi(v) > 0) {
++            output_limits.total = std::max<int32_t>(output_limits.total, std::min<int32_t>(atoi(v), params_base.n_batch));
++        }
+         params_base.n_outputs_max = output_limits.total;
+         params_base.n_outputs_max_per_seq = output_limits.per_seq;
+ 
+@@ -1580,6 +1645,11 @@ private:
          }
  
          {
@@ -568,7 +582,7 @@ index a9040260c..919e2a992 100644
              const char * LLAMA_TRACE = getenv("LLAMA_TRACE");
              trace = LLAMA_TRACE ? atoi(LLAMA_TRACE) : 0;
  
-@@ -2418,6 +2483,9 @@ private:
+@@ -2418,6 +2488,9 @@ private:
          res->stopping_word         = slot.stopping_word;
          res->stop                  = slot.stop;
          res->post_sampling_probs   = slot.task->params.post_sampling_probs;
@@ -578,7 +592,7 @@ index a9040260c..919e2a992 100644
  
          res->verbose           = slot.task->params.verbose;
          res->stream            = slot.task->params.stream;
-@@ -2692,6 +2760,22 @@ private:
+@@ -2692,6 +2765,22 @@ private:
          return true;
      }
  
@@ -601,7 +615,7 @@ index a9040260c..919e2a992 100644
      // n_tokens_cur: the number of tokens added to the batch for the current slot
      void create_checkpoint(server_slot & slot, const int64_t n_tokens_cur, llama_pos pos_min, llama_pos pos_max) {
          const int id_task = slot.task->id;
-@@ -2708,6 +2792,7 @@ private:
+@@ -2708,6 +2797,7 @@ private:
                  SLT_TRC(slot, "erasing context checkpoint too close to an earlier one (pos_min = %d, pos_max = %d, n_tokens = %" PRId64 ", size = %.3f MiB)\n",
                          cur.pos_min, cur.pos_max, cur.n_tokens, (float) cur.size() / 1024 / 1024);
  
@@ -609,7 +623,7 @@ index a9040260c..919e2a992 100644
                  it = slot.prompt.checkpoints.erase(it);
                  continue;
              }
-@@ -2723,6 +2808,7 @@ private:
+@@ -2723,6 +2813,7 @@ private:
              SLT_WRN(slot, "erasing old context checkpoint (pos_min = %d, pos_max = %d, n_tokens = %" PRId64 ", size = %.3f MiB)\n",
                      cur.pos_min, cur.pos_max, cur.n_tokens, (float) cur.size() / 1024 / 1024);
  
@@ -617,7 +631,7 @@ index a9040260c..919e2a992 100644
              slot.prompt.checkpoints.erase(slot.prompt.checkpoints.begin());
          }
  
-@@ -2732,6 +2818,7 @@ private:
+@@ -2732,6 +2823,7 @@ private:
              for (auto it = slot.prompt.checkpoints.begin(); it != slot.prompt.checkpoints.end(); ) {
                  if ((*it)->n_tokens == n_tokens_new) {
                      SLT_TRC(slot, "superseding context checkpoint at n_tokens = %" PRId64 "\n", (*it)->n_tokens);
@@ -625,7 +639,7 @@ index a9040260c..919e2a992 100644
                      it = slot.prompt.checkpoints.erase(it);
                  } else {
                      ++it;
-@@ -2749,7 +2836,35 @@ private:
+@@ -2749,7 +2841,35 @@ private:
          //       this is not true for SWA models: https://github.com/ggml-org/llama.cpp/pull/24411#issuecomment-4677983225
          cur.update_pos(slot.prompt.n_tokens() - n_tokens_cur, pos_min, pos_max);
  
@@ -662,7 +676,7 @@ index a9040260c..919e2a992 100644
          cur.update_dft(ctx_dft, slot.id, LLAMA_STATE_SEQ_FLAGS_PARTIAL_ONLY);
          // stash the draft's speculative state with the checkpoint
          common_speculative_get_state(spec.get(), slot.id, cur.data_spec);
-@@ -3836,6 +3951,13 @@ private:
+@@ -3836,6 +3956,13 @@ private:
  
              generating.push_back(&slot);
  
@@ -676,7 +690,7 @@ index a9040260c..919e2a992 100644
              if (spec) {
                  common_speculative_get_draft_params(spec.get(), slot.id).drafting = false;
  
-@@ -4082,7 +4204,8 @@ private:
+@@ -4082,7 +4209,8 @@ private:
                                  return;
                              }
  
@@ -686,7 +700,32 @@ index a9040260c..919e2a992 100644
                                  // reuse any previously computed tokens that are common with the new prompt
                                  n_past = slot.prompt.tokens.get_common_prefix(input_tokens);
  
-@@ -4451,8 +4574,11 @@ private:
+@@ -4420,6 +4548,7 @@ private:
+                     const int32_t n_decision_first = slot.task->type == SERVER_TASK_TYPE_DECISION ? slot.task->decision.pos_first() : -1;
+ 
+                     // add prompt tokens for processing in the current batch
++                    int32_t plp_in_batch = 0;   // host mod prompt-logprobs: output rows this batch already holds for the slot
+                     while (slot.prompt.n_tokens() < slot.task->n_tokens() && batch.size() < n_batch) {
+                         // get next token to process
+                         llama_token cur_tok = input_tokens[slot.prompt.n_tokens()];
+@@ -4427,6 +4556,16 @@ private:
+                             break; // end of text chunk
+                         }
+ 
++                        // host mod prompt-logprobs: a batch outputs at most the context's n_outputs_max rows (the prompt's last row
++                        // included); LLAMA_PROMPT_LOGPROBS_ROWS raises that limit at load
++                        if (slot.task->params.prompt_logprobs > 0) {
++                            const bool out = slot.plp_wants(slot.prompt.n_tokens()) || slot.prompt.n_tokens() + 1 == slot.task->n_tokens();
++                            if (out && plp_in_batch > 0 && plp_in_batch + 1 > (int32_t) params_base.n_outputs_max) {
++                                break;
++                            }
++                            plp_in_batch += out ? 1 : 0;
++                        }
++
+                         // stop at the end of the shared prefix, the children are started from this state
+                         if (wait_shared && slot.prompt.n_tokens() == slot.task->n_tokens_shared) {
+                             break;
+@@ -4451,8 +4590,11 @@ private:
                          add_ok &= batch.add(slot.id,
                              cur_tok,
                              /* pos       = */ slot.prompt.tokens.pos_next(),
@@ -699,7 +738,7 @@ index a9040260c..919e2a992 100644
                          if (!slot.task->decision.order.empty()) {
                              batch.set_decision_order(batch.size() - 1, slot.task->decision.order[slot.prompt.n_tokens()]);
                          }
-@@ -4546,6 +4672,13 @@ private:
+@@ -4546,6 +4688,13 @@ private:
                              slot.prompt.checkpoints.empty() ||
                              is_last_user_message || near_prompt_end ||
                              n_tokens_start > slot.prompt.checkpoints.back()->n_tokens + params_base.checkpoint_min_step);
@@ -713,7 +752,7 @@ index a9040260c..919e2a992 100644
                      SLT_DBG(slot, "main/do_checkpoint = %s, pos_min = %d, pos_max = %d\n", do_checkpoint ? "yes" : "no", pos_min, pos_max);
  
                      // note: we create the checkpoint before calling llama_decode(), so the current batch is not
-@@ -4659,8 +4792,15 @@ private:
+@@ -4659,8 +4808,15 @@ private:
          // yield to the queue, so we can still handle metrics tasks while decoding
          // note: the sync is done here too, so that the wait is also covered by the yield
          int ret = 0;
@@ -729,7 +768,7 @@ index a9040260c..919e2a992 100644
              if (ret == 0 && has_output) {
                  llama_synchronize(ctx_tgt);
              }
-@@ -4725,7 +4865,7 @@ private:
+@@ -4725,7 +4881,7 @@ private:
          if (spec) {
              bool ok = true;
              queue_tasks.yield_to_queue([&]() {
@@ -738,7 +777,7 @@ index a9040260c..919e2a992 100644
              });
  
              if (!ok) {
-@@ -4785,6 +4925,60 @@ private:
+@@ -4785,6 +4941,60 @@ private:
                  slot.task->params.sampling.preserved_tokens.find(token) != slot.task->params.sampling.preserved_tokens.end();
          };
  
@@ -799,7 +838,7 @@ index a9040260c..919e2a992 100644
          iterate(slots, [&](server_slot & slot) {
              // optionally send prompt processing progress
              if (slot.state == SLOT_STATE_PROCESSING_PROMPT || slot.state == SLOT_STATE_DONE_PROMPT) {
-@@ -4926,6 +5120,19 @@ private:
+@@ -4926,6 +5136,19 @@ private:
  
                  GGML_ASSERT(accepted.size() >= 1);
  
@@ -812,14 +851,14 @@ index a9040260c..919e2a992 100644
 +                        for (size_t j = 0; j < n_draft; ++j) {
 +                            cs += string_format(j ? ",%.4f" : "%.4f", conf[j]);
 +                        }
-+                        LOG_DBGV(4, "draft window: depth %zu accepted %zu conf %s\n", n_draft, accepted.size() - 1, cs.c_str());
++                        LOG_INFV(4, "draft window: depth %zu accepted %zu conf %s\n", n_draft, accepted.size() - 1, cs.c_str());
 +                    }
 +                }
 +
                  const uint32_t n_rollback = slot.spec_draft.size() + 1 - accepted.size();
  
                  // the recurrent snapshots are only guaranteed for batches of up to n_rs_seq + 1 tokens, so a longer draft uses its checkpoint
-@@ -5003,6 +5210,37 @@ private:
+@@ -5003,6 +5226,37 @@ private:
  
              slot.mem.seq_rm(slot.id, slot.prompt.tokens.pos_next(), -1);
  

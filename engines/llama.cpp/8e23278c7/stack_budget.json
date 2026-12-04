@@ -4,7 +4,7 @@
  "margin_rule": "cap = measured + ceil(measured / series mods): room for one more average mod, from set {measured, mods}. In a folder with modules the metrics are measured on the module patches and mods counts the feature rows",
  "caps": {
   "total_lines": {
-   "cap": 2510,
+   "cap": 2528,
    "set": {
     "measured": 1046,
     "mods": 2,
@@ -40,6 +40,14 @@
      "to": 2510,
      "measured": 2510,
      "why": "absorb-20261204: host module prompt-logprobs +18 (top-k cap 256, row range prompt_logprobs_from / _to, for lossy-gate forced prefill)",
+     "date": "2026-12-04",
+     "approved": "Owner-approved 2026-11-21"
+    },
+    {
+     "from": 2510,
+     "to": 2528,
+     "measured": 2528,
+     "why": "absorb-20261204 fixes: prompt-logprobs output-row cap + LLAMA_PROMPT_LOGPROBS_ROWS, draft-health at info level (+17 -1)",
      "date": "2026-12-04",
      "approved": "Owner-approved 2026-11-21"
     }
