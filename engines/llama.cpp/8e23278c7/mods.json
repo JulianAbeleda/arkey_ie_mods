@@ -1201,6 +1201,19 @@
     "patches/state.patch",
     "patches/kv.patch"
    ]
+  },
+  {
+   "id": "absorb-h4-fixes",
+   "path": "storage-tmp/absorb-20261204/H/tree4",
+   "what": "a byte copy (.git left out) of the source boltbeam mods apply built as boltbeam-engines/llama.cpp/absorb-h4-20261204 from this commit's patches (boltbeam-runs/absorb-20261204/H-08-mods-apply.out); G-01c..03c and H-07 use that build",
+   "contains": "every module of this base with every feature: kernels (ext-kernels, ext-kernels-window, graph-variants, graph-async-inst, pack-scatter), host (spec-draft-early, inject-dev-wait, sched-spin, output-reserve, ckpt-last, sched-async-inputs, sched-pack-inputs, draft-health, prompt-logprobs), attn (fattn-bias-vec, tile-q8), state (graph-cache), kv (kv-pad-pow2) on 8e23278c7",
+   "apply": [
+    "patches/kernels.patch",
+    "patches/host.patch",
+    "patches/attn.patch",
+    "patches/state.patch",
+    "patches/kv.patch"
+   ]
   }
  ]
 }
